@@ -8,6 +8,57 @@ function currentMonthStr() {
   return new Date().toISOString().slice(0, 7); // "2026-10"
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function normalizePaymentAccounts(institute) {
+  if (Array.isArray(institute?.payment_accounts) && institute.payment_accounts.length > 0) {
+    return institute.payment_accounts
+      .map((acc, idx) => ({
+        id: acc.id || `acc-${idx}`,
+        type: acc.type || 'Bank',
+        bank_name: acc.bank_name || '',
+        account_title: acc.account_title || '',
+        account_number: acc.account_number || '',
+      }))
+      .filter((acc) => acc.bank_name || acc.account_title || acc.account_number);
+  }
+
+  const fallback = [];
+  if (institute?.bank_name || institute?.account_number) {
+    fallback.push({
+      id: 'legacy-bank',
+      type: 'Bank',
+      bank_name: institute.bank_name || 'Bank Transfer',
+      account_title: institute.account_title || '',
+      account_number: institute.account_number || '',
+    });
+  }
+  if (institute?.mobile_wallet) {
+    fallback.push({
+      id: 'legacy-wallet',
+      type: 'Mobile Wallet',
+      bank_name: '',
+      account_title: institute.account_title || '',
+      account_number: institute.mobile_wallet || '',
+    });
+  }
+  return fallback;
+}
+
+function formatAccountLabel(acc) {
+  if (acc.type === 'Bank') {
+    return acc.bank_name ? `${acc.bank_name} (Bank)` : 'Bank Account';
+  }
+  return acc.bank_name ? `${acc.type} - ${acc.bank_name}` : acc.type;
+}
+
 function IconArrowLeft(props) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
@@ -32,7 +83,7 @@ function IconWhatsApp(props) {
   );
 }
 
-export default function FeesClient({ academyId, academyName, instituteId, instituteName }) {
+export default function FeesClient({ academyId, academyName, instituteId, instituteName, instituteProfile }) {
   const activeId = instituteId || academyId;
   const activeName = instituteName || academyName || 'AcadPK Portal';
 
@@ -41,6 +92,22 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
   const [classes, setClasses] = useState([]);
   const [students, setStudents] = useState([]);
   const [fees, setFees] = useState({}); // student_id -> fee row for selected month
+  const [institute, setInstitute] = useState(
+    instituteProfile || {
+      name: activeName,
+      phone: '',
+      email: '',
+      address: '',
+      tagline: '',
+      logo_url: '',
+      stamp_url: '',
+      bank_name: '',
+      account_title: '',
+      account_number: '',
+      mobile_wallet: '',
+      payment_accounts: [],
+    }
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -60,10 +127,11 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     setError('');
 
     try {
-      const [classRes, studentRes, feeRes] = await Promise.all([
+      const [classRes, studentRes, feeRes, instRes] = await Promise.all([
         supabase.from('classes').select('*').eq('institute_id', activeId).order('name', { ascending: true }),
         supabase.from('students').select('*').eq('institute_id', activeId).order('full_name', { ascending: true }),
         supabase.from('fees').select('*').eq('academy_id', activeId).eq('fee_month', month),
+        supabase.from('institutes').select('*').eq('id', activeId).maybeSingle(),
       ]);
 
       if (classRes.error) throw classRes.error;
@@ -72,6 +140,7 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
 
       setClasses(classRes.data || []);
       setStudents(studentRes.data || []);
+      if (instRes?.data) setInstitute(instRes.data);
 
       const map = {};
       (feeRes.data || []).forEach((f) => {
@@ -130,7 +199,6 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     setActionLoading(true);
     setError('');
 
-    // FIXED: Use '?? 5000' so a fee of 0 is properly registered instead of falling back
     const rows = unbilledStudents.map((s) => ({
       academy_id: activeId,
       student_id: s.id,
@@ -201,52 +269,126 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
   function handlePrintVoucher(student) {
     const feeRow = fees[student.id];
     const amount = feeRow?.amount ?? student.fee_amount ?? 5000;
+    const formattedAmount = Number(amount).toLocaleString();
     const status = feeRow ? feeRow.status : 'not_billed';
     const isPaid = status === 'paid';
+    const displayName = institute?.name || activeName;
+    const accounts = normalizePaymentAccounts(institute);
+
+    const contactInfo = [
+      institute?.phone ? `Phone: ${institute.phone}` : '',
+      institute?.email ? `Email: ${institute.email}` : '',
+      institute?.address ? `Address: ${institute.address}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
+    const accountCardsHtml = accounts
+      .map(
+        (acc) => `
+          <div class="acc-card">
+            <div>
+              <div class="acc-type">${escapeHtml(formatAccountLabel(acc))}</div>
+              ${acc.account_title ? `<div class="acc-title">Account Title: <strong>${escapeHtml(acc.account_title)}</strong></div>` : ''}
+            </div>
+            ${
+              acc.account_number
+                ? `<div class="acc-num-wrap">
+                     <span class="acc-num-label">${acc.type === 'Bank' ? 'Account / IBAN' : 'Account / Mobile No.'}</span>
+                     <span class="acc-num">${escapeHtml(acc.account_number)}</span>
+                   </div>`
+                : ''
+            }
+          </div>
+        `
+      )
+      .join('');
+
+    const paymentMethodsHtml =
+      !isPaid && accounts.length > 0
+        ? `
+          <div class="reminder-box">
+            <div class="reminder-heading">Fee Payment Reminder & Official Accounts</div>
+            <div class="reminder-sub">Please transfer <strong>PKR ${escapeHtml(formattedAmount)}</strong> for <strong>${escapeHtml(month)}</strong> to one of the verified accounts below and share proof with ${escapeHtml(displayName)}.</div>
+            <div class="acc-list">${accountCardsHtml}</div>
+          </div>
+        `
+        : '';
+
+    const stampHtml = institute?.stamp_url
+      ? `
+        <div style="margin-top: 24px; display: flex; justify-content: flex-end;">
+          <div style="text-align: center;">
+            <img src="${escapeHtml(institute.stamp_url)}" alt="Authorized Stamp" style="max-height: 65px; object-fit: contain;" />
+            <div style="font-size: 10px; color: #64748b; border-top: 1px solid #cbd5e1; padding-top: 3px; margin-top: 2px;">Authorized Stamp</div>
+          </div>
+        </div>
+      `
+      : '';
 
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Fee Voucher - ${student.full_name}</title>
+          <title>Fee Voucher - ${escapeHtml(student.full_name)}</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #1e293b; padding: 40px; background: #fff; }
-            .voucher { border: 2px solid ${isPaid ? '#059669' : '#004b30'}; border-radius: 16px; padding: 35px; max-width: 650px; margin: auto; }
-            .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 25px; }
+            body { font-family: Arial, sans-serif; color: #1e293b; padding: 36px; background: #fff; }
+            .voucher { border: 2px solid ${isPaid ? '#059669' : '#004b30'}; border-radius: 16px; padding: 32px; max-width: 660px; margin: auto; }
+            .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 18px; margin-bottom: 22px; gap: 12px; }
+            .brand-left { display: flex; align-items: center; gap: 12px; }
+            .brand-logo { max-height: 52px; max-width: 52px; object-fit: contain; border-radius: 8px; }
             .header h1 { color: #004b30; margin: 0; font-size: 22px; }
-            .badge { background: #e6f4ea; color: #004b30; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: bold; text-transform: uppercase; }
-            .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; font-size: 13px; background: #f8fafc; padding: 18px; border-radius: 12px; }
-            .status-box { text-align: center; font-size: 14px; font-weight: bold; padding: 12px; border-radius: 10px; margin-bottom: 25px; }
-            .status-paid { background: #d1fae5; color: #065f46; border: 1px solid #10b981; }
-            .status-due { background: #fee2e2; color: #b91c1c; border: 1px solid #ef4444; }
+            .tagline { font-style: italic; font-size: 11px; color: #64748b; margin: 2px 0 0; }
+            .meta { font-size: 10px; color: #64748b; margin-top: 3px; }
+            .badge { background: #e6f4ea; color: #004b30; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: bold; text-transform: uppercase; white-space: nowrap; }
+            .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin-bottom: 20px; font-size: 13px; background: #f8fafc; padding: 16px; border-radius: 12px; border: 1px solid #e2e8f0; }
+            .status-box { text-align: center; font-size: 13px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; padding: 12px; border-radius: 10px; margin-bottom: 20px; }
+            .status-paid { background: #d1fae5; color: #065f46; border: 2px solid #10b981; }
+            .status-due { background: #fee2e2; color: #b91c1c; border: 2px solid #ef4444; }
             .status-unbilled { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
-            .amount-box { text-align: center; background: #f8fafc; padding: 20px; border-radius: 12px; border: 1px solid #cbd5e1; }
-            .amount-box h2 { color: #0f172a; margin: 6px 0 0; font-size: 32px; }
+            .amount-box { text-align: center; background: #0f172a; color: #ffffff; padding: 20px; border-radius: 12px; }
+            .amount-box h2 { color: #ffffff; margin: 6px 0 0; font-size: 32px; font-weight: 900; }
+            .reminder-box { margin-top: 20px; padding: 16px; background: #fffbeb; border: 2px solid #f59e0b; border-radius: 12px; color: #451a03; }
+            .reminder-heading { font-weight: 900; text-transform: uppercase; font-size: 12px; letter-spacing: 0.5px; color: #78350f; margin-bottom: 4px; }
+            .reminder-sub { font-size: 12px; font-weight: 600; color: #92400e; margin-bottom: 12px; }
+            .acc-list { display: flex; flex-direction: column; gap: 8px; }
+            .acc-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #ffffff; border: 1px solid #fcd34d; border-radius: 10px; padding: 10px 12px; }
+            .acc-type { font-size: 11px; font-weight: 900; text-transform: uppercase; color: #004b30; }
+            .acc-title { font-size: 12px; font-weight: 700; color: #1e293b; margin-top: 2px; }
+            .acc-num-wrap { text-align: right; }
+            .acc-num-label { display: block; font-size: 9px; font-weight: 700; text-transform: uppercase; color: #64748b; }
+            .acc-num { font-family: monospace; font-size: 13px; font-weight: 900; color: #0f172a; }
           </style>
         </head>
         <body>
           <div class="voucher">
             <div class="header">
-              <div>
-                <h1>${activeName}</h1>
-                <p>Official Fee Challan & Invoice</p>
+              <div class="brand-left">
+                ${institute?.logo_url ? `<img src="${escapeHtml(institute.logo_url)}" alt="Logo" class="brand-logo" />` : ''}
+                <div>
+                  <h1>${escapeHtml(displayName)}</h1>
+                  ${institute?.tagline ? `<p class="tagline">${escapeHtml(institute.tagline)}</p>` : '<p style="margin:2px 0 0;font-size:12px;color:#64748b;">Official Fee Challan & Invoice</p>'}
+                  ${contactInfo ? `<div class="meta">${escapeHtml(contactInfo)}</div>` : ''}
+                </div>
               </div>
-              <div class="badge">${month}</div>
+              <div class="badge">${escapeHtml(month)}</div>
             </div>
             <div class="grid">
-              <div><strong>Student:</strong> ${student.full_name}</div>
-              <div><strong>Roll Number:</strong> ${student.roll_number || 'N/A'}</div>
-              <div><strong>Class:</strong> ${student.class_name || 'General'}</div>
-              <div><strong>Parent Phone:</strong> ${student.parent_phone || 'N/A'}</div>
+              <div><strong>Student:</strong> ${escapeHtml(student.full_name)}</div>
+              <div><strong>Roll Number:</strong> ${escapeHtml(student.roll_number || 'N/A')}</div>
+              <div><strong>Class:</strong> ${escapeHtml(student.class_name || 'General')}</div>
+              <div><strong>Parent Phone:</strong> ${escapeHtml(student.parent_phone || 'N/A')}</div>
             </div>
             <div class="status-box ${isPaid ? 'status-paid' : status === 'due' ? 'status-due' : 'status-unbilled'}">
-              Status: ${isPaid ? 'PAID IN FULL ✓' : status === 'due' ? 'PENDING PAYMENT DUE ⚠️' : 'NOT BILLED YET'}
+              ${isPaid ? 'Status: PAID IN FULL ✓' : status === 'due' ? 'Fee Reminder: PAYMENT DUE ⚠️' : 'Status: NOT BILLED YET'}
             </div>
             <div class="amount-box">
-              <p style="margin:0; font-size:11px; color:#64748b; font-weight:bold; text-transform:uppercase;">Total Payable</p>
-              <h2>PKR ${Number(amount).toLocaleString()}</h2>
+              <p style="margin:0; font-size:11px; color:#cbd5e1; font-weight:bold; text-transform:uppercase; letter-spacing:1px;">${isPaid ? 'Paid Fee Amount' : 'Total Payable Due Amount'}</p>
+              <h2>PKR ${escapeHtml(formattedAmount)}</h2>
             </div>
+            ${paymentMethodsHtml}
+            ${stampHtml}
           </div>
           <script>window.onload = function() { window.print(); };</script>
         </body>
@@ -259,9 +401,33 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     const feeRow = fees[student.id];
     const amount = feeRow?.amount ?? student.fee_amount ?? 5000;
     const phone = student.parent_phone || '';
-    const message = encodeURIComponent(
-      `Dear Parent, fee reminder from ${activeName} for ${student.full_name} for ${month}. Total Payable: PKR ${Number(amount).toLocaleString()}. Please clear dues.`
-    );
+    const isPaid = feeRow?.status === 'paid';
+    const displayName = institute?.name || activeName;
+    const accounts = normalizePaymentAccounts(institute);
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const voucherLink = feeRow?.id ? `${origin}/voucher/${feeRow.id}` : `${origin}/fees`;
+
+    const paymentLines = [];
+    if (!isPaid) {
+      accounts.forEach((acc) => {
+        const label = formatAccountLabel(acc);
+        const titlePart = acc.account_title ? ` | Title: ${acc.account_title}` : '';
+        const numPart = acc.account_number ? ` | No: ${acc.account_number}` : '';
+        paymentLines.push(`• *${label}*${titlePart}${numPart}`);
+      });
+    }
+
+    const paymentBlock = paymentLines.length > 0 ? `\n*Payment Accounts:*\n${paymentLines.join('\n')}` : '';
+
+    const message = isPaid
+      ? encodeURIComponent(
+          `*${displayName} - Fee Receipt (${month})*\nStudent: ${student.full_name} (${student.class_name || 'General'})\nAmount Paid: PKR ${Number(amount).toLocaleString()}\nStatus: PAID ✓\nView/Download Receipt: ${voucherLink}`
+        )
+      : encodeURIComponent(
+          `*${displayName} - Fee Payment Reminder (${month})*\nStudent: ${student.full_name} (${student.class_name || 'General'})\nAmount Due: PKR ${Number(amount).toLocaleString()}\nStatus: UNPAID${paymentBlock}\nView/Download Voucher: ${voucherLink}`
+        );
+
     if (phone) {
       window.open(`https://wa.me/${phone.replace(/[^0-9]/g, '')}?text=${message}`, '_blank');
     } else {
@@ -269,7 +435,6 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     }
   }
 
-  // FIXED: Use '??' so 0 fee amounts contribute correctly as 0 instead of defaulting to 5000
   const totalCollected = students.reduce((sum, s) => {
     const f = fees[s.id];
     const itemAmount = Number(f?.amount ?? s.fee_amount ?? 5000);

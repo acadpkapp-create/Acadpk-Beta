@@ -7,7 +7,7 @@ function currentMonthStr() {
   return new Date().toISOString().slice(0, 7); // "2026-10"
 }
 
-export default function AnalyticsClient({ instituteId, instituteName }) {
+export default function AnalyticsClient({ instituteId, instituteName, instituteProfile }) {
   const supabase = createClient();
 
   const [month, setMonth] = useState(currentMonthStr());
@@ -18,6 +18,17 @@ export default function AnalyticsClient({ instituteId, instituteName }) {
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Institute profile details for branding/stamps
+  const [institute, setInstitute] = useState(instituteProfile || {
+    name: instituteName,
+    phone: '',
+    email: '',
+    address: '',
+    tagline: '',
+    logo_url: '',
+    stamp_url: ''
+  });
+
   // Duration filter state for Multi-Month Summary (Default: Last 6 Months)
   const [summaryDuration, setSummaryDuration] = useState('6');
 
@@ -27,12 +38,13 @@ export default function AnalyticsClient({ instituteId, instituteName }) {
       setLoading(true);
 
       // Fetch all core tables with strict academy_id / institute_id guard
-      const [stRes, clRes, sfRes, feRes, exRes] = await Promise.all([
+      const [stRes, clRes, sfRes, feRes, exRes, instRes] = await Promise.all([
         supabase.from('students').select('*').eq('institute_id', instituteId),
         supabase.from('classes').select('*').eq('institute_id', instituteId),
         supabase.from('staff').select('*').eq('institute_id', instituteId),
         supabase.from('fees').select('*').eq('academy_id', instituteId).not('academy_id', 'is', null),
         supabase.from('expenses').select('*').eq('institute_id', instituteId),
+        supabase.from('institutes').select('*').eq('id', instituteId).maybeSingle(),
       ]);
 
       setStudents(stRes.data || []);
@@ -40,6 +52,7 @@ export default function AnalyticsClient({ instituteId, instituteName }) {
       setStaff(sfRes.data || []);
       setFees(feRes.data || []);
       setExpenses(exRes.data || []);
+      if (instRes.data) setInstitute(instRes.data);
       setLoading(false);
     }
 
@@ -117,28 +130,24 @@ export default function AnalyticsClient({ instituteId, instituteName }) {
   let peakHeadcount = 0;
 
   targetTimelineMonths.forEach(m => {
-    // 1. Strict Paid Revenue: ONLY fee rows where fee_month matches month 'm' and status is 'paid'
     const mRev = fees
       .filter(f => f.fee_month === m && f.status === 'paid')
       .reduce((sum, f) => sum + Number(f.amount || 0), 0);
 
     cumulativeRevenue += mRev;
 
-    // 2. Strict Pending Dues: ONLY fee rows where fee_month matches month 'm' and status is 'due'
     const mPending = fees
       .filter(f => f.fee_month === m && f.status === 'due')
       .reduce((sum, f) => sum + Number(f.amount || 0), 0);
 
     cumulativePendingDues += mPending;
 
-    // 3. Staff salaries for month 'm' (only if staff existed by month m)
     const activeStaffInM = staff.filter(s => !s.created_at || s.created_at.slice(0, 7) <= m);
     const mSalaries = activeStaffInM.reduce((sum, s) => {
       if (s.created_at && s.created_at.slice(0, 7) > m) return sum;
       return sum + Number(s.salary || 0);
     }, 0);
 
-    // 4. Custom expenses logged in month 'm'
     const mCustomExp = expenses
       .filter(e => {
         const dStr = e.expense_date || e.created_at;
@@ -146,13 +155,11 @@ export default function AnalyticsClient({ instituteId, instituteName }) {
       })
       .reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
-    // 5. Headcount in month 'm'
     const mHeadcount = students.filter(s => !s.created_at || s.created_at.slice(0, 7) <= m).length;
     if (mHeadcount > peakHeadcount) {
       peakHeadcount = mHeadcount;
     }
 
-    // Only add expenses for months where actual activity (revenue, expenses, or students) existed
     if (mRev > 0 || mCustomExp > 0 || mHeadcount > 0) {
       cumulativeExpenses += (mSalaries + mCustomExp);
     }
@@ -166,75 +173,100 @@ export default function AnalyticsClient({ instituteId, instituteName }) {
   // Print Reports
   function handlePrintAnalytics() {
     const batchRowsHtml = classBreakdown.length === 0 
-      ? '<tr><td colspan="2">No classes configured</td></tr>' 
-      : classBreakdown.map(cb => `<tr><td>${cb.name} (${cb.shift})</td><td><b>${cb.count}</b> Students</td></tr>`).join('');
+      ? '<tr><td colspan="2" style="padding:10px;text-align:center;">No classes configured</td></tr>' 
+      : classBreakdown.map(cb => `<tr><td style="padding:8px;border:1px solid #e2e8f0;">${cb.name} (${cb.shift})</td><td style="padding:8px;border:1px solid #e2e8f0;"><b>${cb.count}</b> Students</td></tr>`).join('');
 
     const staffRowsHtml = staff.length === 0 
-      ? '<tr><td colspan="2">No staff recorded</td></tr>' 
-      : staff.map(st => `<tr><td>${st.full_name} (${st.role || 'Teacher'})</td><td>PKR ${Number(st.salary || 0).toLocaleString()}</td></tr>`).join('');
+      ? '<tr><td colspan="2" style="padding:10px;text-align:center;">No staff recorded</td></tr>' 
+      : staff.map(st => `<tr><td style="padding:8px;border:1px solid #e2e8f0;">${st.full_name} (${st.role || 'Teacher'})</td><td style="padding:8px;border:1px solid #e2e8f0;">PKR ${Number(st.salary || 0).toLocaleString()}</td></tr>`).join('');
+
+    const contactInfo = [
+      institute.phone ? `Phone: ${institute.phone}` : '',
+      institute.email ? `Email: ${institute.email}` : '',
+      institute.address ? `Address: ${institute.address}` : ''
+    ].filter(Boolean).join(' | ');
 
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Growth & Analytics Report - ${instituteName} (${month})</title>
+          <title>Growth & Analytics Report - ${institute.name || instituteName} (${month})</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #1e293b; padding: 40px; background: #fff; }
-            .report { border: 2px solid #004b30; border-radius: 16px; padding: 35px; max-width: 750px; margin: auto; }
-            .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 25px; }
-            .header h1 { color: #004b30; margin: 0; font-size: 22px; }
-            .badge { background: #e6f4ea; color: #004b30; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: bold; text-transform: uppercase; }
+            body { font-family: sans-serif; padding: 25px; color: #333; background: #fff; }
+            .pdf-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #004b30; padding-bottom: 12px; margin-bottom: 20px; }
+            .logo-title { display: flex; align-items: center; gap: 15px; }
+            .pdf-logo { max-height: 55px; max-width: 55px; object-fit: contain; border-radius: 6px; }
+            h2 { margin: 0; color: #004b30; font-size: 22px; }
+            .tagline { font-style: italic; font-size: 11px; color: #555; margin: 2px 0; }
+            .meta { font-size: 11px; color: #666; margin-top: 3px; }
             .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; }
             .card { background: #f8fafc; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0; }
             .card p { margin: 0; font-size: 11px; color: #64748b; font-weight: bold; text-transform: uppercase; }
             .card h3 { margin: 5px 0 0; font-size: 20px; color: #0f172a; }
             table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 12px; }
             th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
-            th { background: #f1f5f9; color: #475569; }
+            th { background: #004b30; color: white; }
+            .pdf-footer { margin-top: 40px; display: flex; justify-content: flex-end; align-items: center; }
+            .stamp-img { max-height: 70px; object-fit: contain; }
           </style>
         </head>
         <body>
-          <div class="report">
-            <div class="header">
+          <div class="pdf-header">
+            <div class="logo-title">
+              ${institute.logo_url ? `<img src="${institute.logo_url}" class="pdf-logo" />` : ''}
               <div>
-                <h1>${instituteName}</h1>
-                <p>Monthly Performance & Analytics Overview</p>
-              </div>
-              <div class="badge">Period: ${month}</div>
-            </div>
-
-            <div class="summary-grid">
-              <div class="card">
-                <p>Total Enrolled Students</p>
-                <h3>${totalStudents}</h3>
-              </div>
-              <div class="card">
-                <p>Revenue Collected (${month})</p>
-                <h3 style="color: #006c4d;">PKR ${totalCollectedMonth.toLocaleString()}</h3>
-              </div>
-              <div class="card">
-                <p>Total Expenses (Salaries + Bills)</p>
-                <h3 style="color: #dc2626;">PKR ${totalExpensesMonth.toLocaleString()}</h3>
-              </div>
-              <div class="card">
-                <p>Net Profit (${month})</p>
-                <h3 style="color: #004b30;">PKR ${netProfitMonth.toLocaleString()}</h3>
+                <h2>${institute.name || instituteName}</h2>
+                ${institute.tagline ? `<div class="tagline">${institute.tagline}</div>` : ''}
+                ${contactInfo ? `<div class="meta">${contactInfo}</div>` : ''}
               </div>
             </div>
-
-            <h3 style="font-size: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-top: 20px;">Batch Enrollment Breakdown</h3>
-            <table>
-              <thead><tr><th>Class / Batch</th><th>Headcount</th></tr></thead>
-              <tbody>${batchRowsHtml}</tbody>
-            </table>
-
-            <h3 style="font-size: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-top: 25px;">Staff & Faculty Roster</h3>
-            <table>
-              <thead><tr><th>Staff Member & Role</th><th>Monthly Salary</th></tr></thead>
-              <tbody>${staffRowsHtml}</tbody>
-            </table>
+            <div style="text-align: right; font-size: 11px; color: #666;">
+              <strong>Report:</strong> Monthly Performance & Analytics<br/>
+              <strong>Period:</strong> ${month}
+            </div>
           </div>
+
+          <div class="summary-grid">
+            <div class="card">
+              <p>Total Enrolled Students</p>
+              <h3>${totalStudents}</h3>
+            </div>
+            <div class="card">
+              <p>Revenue Collected (${month})</p>
+              <h3 style="color: #006c4d;">PKR ${totalCollectedMonth.toLocaleString()}</h3>
+            </div>
+            <div class="card">
+              <p>Total Expenses (Salaries + Bills)</p>
+              <h3 style="color: #dc2626;">PKR ${totalExpensesMonth.toLocaleString()}</h3>
+            </div>
+            <div class="card">
+              <p>Net Profit (${month})</p>
+              <h3 style="color: #004b30;">PKR ${netProfitMonth.toLocaleString()}</h3>
+            </div>
+          </div>
+
+          <h3 style="font-size: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-top: 20px; color: #004b30;">Batch Enrollment Breakdown</h3>
+          <table>
+            <thead><tr><th>Class / Batch</th><th>Headcount</th></tr></thead>
+            <tbody>${batchRowsHtml}</tbody>
+          </table>
+
+          <h3 style="font-size: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-top: 25px; color: #004b30;">Staff & Faculty Roster</h3>
+          <table>
+            <thead><tr><th>Staff Member & Role</th><th>Monthly Salary</th></tr></thead>
+            <tbody>${staffRowsHtml}</tbody>
+          </table>
+
+          ${institute.stamp_url ? `
+            <div class="pdf-footer">
+              <div style="text-align: center;">
+                <img src="${institute.stamp_url}" class="stamp-img" />
+                <div style="font-size: 10px; color: #666; margin-top: 2px; border-top: 1px solid #ccc; padding-top: 2px;">Authorized Stamp</div>
+              </div>
+            </div>
+          ` : ''}
+
           <script>window.onload = function() { window.print(); };</script>
         </body>
       </html>
@@ -243,53 +275,78 @@ export default function AnalyticsClient({ instituteId, instituteName }) {
   }
 
   function handlePrintMultiMonthSummary() {
+    const contactInfo = [
+      institute.phone ? `Phone: ${institute.phone}` : '',
+      institute.email ? `Email: ${institute.email}` : '',
+      institute.address ? `Address: ${institute.address}` : ''
+    ].filter(Boolean).join(' | ');
+
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Collected Performance Summary - ${instituteName}</title>
+          <title>Collected Performance Summary - ${institute.name || instituteName}</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #1e293b; padding: 40px; background: #fff; }
-            .report { border: 2px solid #004b30; border-radius: 16px; padding: 35px; max-width: 750px; margin: auto; }
-            .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 25px; }
-            .header h1 { color: #004b30; margin: 0; font-size: 22px; }
-            .badge { background: #e6f4ea; color: #004b30; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: bold; text-transform: uppercase; }
+            body { font-family: sans-serif; padding: 25px; color: #333; background: #fff; }
+            .pdf-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #004b30; padding-bottom: 12px; margin-bottom: 20px; }
+            .logo-title { display: flex; align-items: center; gap: 15px; }
+            .pdf-logo { max-height: 55px; max-width: 55px; object-fit: contain; border-radius: 6px; }
+            h2 { margin: 0; color: #004b30; font-size: 22px; }
+            .tagline { font-style: italic; font-size: 11px; color: #555; margin: 2px 0; }
+            .meta { font-size: 11px; color: #666; margin-top: 3px; }
             .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; }
             .card { background: #f8fafc; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0; }
             .card p { margin: 0; font-size: 11px; color: #64748b; font-weight: bold; text-transform: uppercase; }
             .card h3 { margin: 5px 0 0; font-size: 20px; color: #0f172a; }
+            .pdf-footer { margin-top: 40px; display: flex; justify-content: flex-end; align-items: center; }
+            .stamp-img { max-height: 70px; object-fit: contain; }
           </style>
         </head>
         <body>
-          <div class="report">
-            <div class="header">
+          <div class="pdf-header">
+            <div class="logo-title">
+              ${institute.logo_url ? `<img src="${institute.logo_url}" class="pdf-logo" />` : ''}
               <div>
-                <h1>${instituteName}</h1>
-                <p>Collected Multi-Month Financial Summary</p>
+                <h2>${institute.name || instituteName}</h2>
+                ${institute.tagline ? `<div class="tagline">${institute.tagline}</div>` : ''}
+                ${contactInfo ? `<div class="meta">${contactInfo}</div>` : ''}
               </div>
-              <div class="badge">Duration: Last ${summaryDuration} Months (Up to ${month})</div>
             </div>
-
-            <div class="summary-grid">
-              <div class="card">
-                <p>Total Cumulative Revenue</p>
-                <h3 style="color: #006c4d;">PKR ${cumulativeRevenue.toLocaleString()}</h3>
-              </div>
-              <div class="card">
-                <p>Total Cumulative Expenses</p>
-                <h3 style="color: #dc2626;">PKR ${cumulativeExpenses.toLocaleString()}</h3>
-              </div>
-              <div class="card">
-                <p>Net Collected Earnings</p>
-                <h3 style="color: ${cumulativeProfit >= 0 ? '#004b30' : '#dc2626'};">PKR ${cumulativeProfit.toLocaleString()}</h3>
-              </div>
-              <div class="card">
-                <p>Total Uncollected Dues</p>
-                <h3 style="color: #dc2626;">PKR ${cumulativePendingDues.toLocaleString()}</h3>
-              </div>
+            <div style="text-align: right; font-size: 11px; color: #666;">
+              <strong>Report:</strong> Multi-Month Financial Summary<br/>
+              <strong>Duration:</strong> Last ${summaryDuration} Months (Up to ${month})
             </div>
           </div>
+
+          <div class="summary-grid">
+            <div class="card">
+              <p>Total Cumulative Revenue</p>
+              <h3 style="color: #006c4d;">PKR ${cumulativeRevenue.toLocaleString()}</h3>
+            </div>
+            <div class="card">
+              <p>Total Cumulative Expenses</p>
+              <h3 style="color: #dc2626;">PKR ${cumulativeExpenses.toLocaleString()}</h3>
+            </div>
+            <div class="card">
+              <p>Net Collected Earnings</p>
+              <h3 style="color: ${cumulativeProfit >= 0 ? '#004b30' : '#dc2626'};">PKR ${cumulativeProfit.toLocaleString()}</h3>
+            </div>
+            <div class="card">
+              <p>Total Uncollected Dues</p>
+              <h3 style="color: #dc2626;">PKR ${cumulativePendingDues.toLocaleString()}</h3>
+            </div>
+          </div>
+
+          ${institute.stamp_url ? `
+            <div class="pdf-footer">
+              <div style="text-align: center;">
+                <img src="${institute.stamp_url}" class="stamp-img" />
+                <div style="font-size: 10px; color: #666; margin-top: 2px; border-top: 1px solid #ccc; padding-top: 2px;">Authorized Stamp</div>
+              </div>
+            </div>
+          ` : ''}
+
           <script>window.onload = function() { window.print(); };</script>
         </body>
       </html>
@@ -305,7 +362,7 @@ export default function AnalyticsClient({ instituteId, instituteName }) {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Growth & Analytics</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Executive metrics, cashflow visual graphs &middot; <span className="text-[#006c4d] font-semibold">{instituteName}</span>
+            Executive metrics, cashflow visual graphs &middot; <span className="text-[#006c4d] font-semibold">{institute.name || instituteName}</span>
           </p>
         </div>
 
@@ -545,10 +602,10 @@ export default function AnalyticsClient({ instituteId, instituteName }) {
 
                 <div className="flex items-center gap-3 text-xs font-bold">
                   <span className="bg-emerald-100 text-[#006c4d] px-3.5 py-1.5 rounded-xl border border-emerald-200">
-                    👨‍🎓 Active Students: {totalStudents}
+                    Active Students: {totalStudents}
                   </span>
                   <span className="bg-slate-200/80 text-slate-700 px-3.5 py-1.5 rounded-xl border border-slate-300">
-                    👨‍🏫 Staff Roster: {totalStaffCount} Active
+                    Staff Roster: {totalStaffCount} Active
                   </span>
                 </div>
               </div>

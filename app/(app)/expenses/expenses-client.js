@@ -8,7 +8,7 @@ function currentMonthStr() {
   return new Date().toISOString().slice(0, 7); // "2026-10"
 }
 
-export default function ExpensesClient({ instituteId, instituteName }) {
+export default function ExpensesClient({ instituteId, instituteName, instituteProfile }) {
   const router = useRouter();
   const supabase = createClient();
 
@@ -16,6 +16,17 @@ export default function ExpensesClient({ instituteId, instituteName }) {
   const [expenses, setExpenses] = useState([]);
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Institute profile details for branding/stamps
+  const [institute, setInstitute] = useState(instituteProfile || {
+    name: instituteName,
+    phone: '',
+    email: '',
+    address: '',
+    tagline: '',
+    logo_url: '',
+    stamp_url: ''
+  });
 
   // New expense form state
   const [title, setTitle] = useState('');
@@ -35,13 +46,15 @@ export default function ExpensesClient({ instituteId, instituteName }) {
     setLoading(true);
 
     try {
-      const [expRes, staffRes] = await Promise.all([
+      const [expRes, staffRes, instRes] = await Promise.all([
         supabase.from('expenses').select('*').eq('institute_id', instituteId).order('expense_date', { ascending: false }),
         supabase.from('staff').select('*').eq('institute_id', instituteId),
+        supabase.from('institutes').select('*').eq('id', instituteId).maybeSingle(),
       ]);
 
       setExpenses(expRes.data || []);
       setStaffList(staffRes.data || []);
+      if (instRes.data) setInstitute(instRes.data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -160,67 +173,92 @@ export default function ExpensesClient({ instituteId, instituteName }) {
   // Export Expense Report Function
   function handleExportReport() {
     const staffRowsHtml = staffList.length === 0
-      ? '<tr><td colspan="2">No staff recorded</td></tr>'
-      : staffList.map(st => `<tr><td>${st.full_name} (${st.role || 'Teacher'})</td><td>PKR ${Number(st.salary || 0).toLocaleString()}</td></tr>`).join('');
+      ? '<tr><td colspan="2" style="padding:10px;text-align:center;">No staff recorded</td></tr>'
+      : staffList.map(st => `<tr><td style="padding:8px;border:1px solid #e2e8f0;">${st.full_name} (${st.role || 'Teacher'})</td><td style="padding:8px;border:1px solid #e2e8f0;">PKR ${Number(st.salary || 0).toLocaleString()}</td></tr>`).join('');
 
     const customRowsHtml = filteredExpenses.length === 0
-      ? '<tr><td colspan="3">No custom expenses recorded for this month</td></tr>'
-      : filteredExpenses.map(ex => `<tr><td>${ex.title}</td><td>${ex.category}</td><td>PKR ${Number(ex.amount || 0).toLocaleString()}</td></tr>`).join('');
+      ? '<tr><td colspan="3" style="padding:10px;text-align:center;">No custom expenses recorded for this month</td></tr>'
+      : filteredExpenses.map(ex => `<tr><td style="padding:8px;border:1px solid #e2e8f0;">${ex.title}</td><td style="padding:8px;border:1px solid #e2e8f0;">${ex.category}</td><td style="padding:8px;border:1px solid #e2e8f0;">PKR ${Number(ex.amount || 0).toLocaleString()}</td></tr>`).join('');
+
+    const contactInfo = [
+      institute.phone ? `Phone: ${institute.phone}` : '',
+      institute.email ? `Email: ${institute.email}` : '',
+      institute.address ? `Address: ${institute.address}` : ''
+    ].filter(Boolean).join(' | ');
 
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Expense & Cost Report - ${instituteName} (${month})</title>
+          <title>Expense & Cost Report - ${institute.name || instituteName} (${month})</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #1e293b; padding: 40px; background: #fff; }
-            .report { border: 2px solid #004b30; border-radius: 16px; padding: 35px; max-width: 750px; margin: auto; }
-            .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 20px; margin-bottom: 25px; }
-            .header h1 { color: #004b30; margin: 0; font-size: 22px; }
-            .badge { background: #fee2e2; color: #dc2626; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: bold; text-transform: uppercase; }
+            body { font-family: sans-serif; padding: 25px; color: #333; background: #fff; }
+            .pdf-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #004b30; padding-bottom: 12px; margin-bottom: 20px; }
+            .logo-title { display: flex; align-items: center; gap: 15px; }
+            .pdf-logo { max-height: 55px; max-width: 55px; object-fit: contain; border-radius: 6px; }
+            h2 { margin: 0; color: #004b30; font-size: 22px; }
+            .tagline { font-style: italic; font-size: 11px; color: #555; margin: 2px 0; }
+            .meta { font-size: 11px; color: #666; margin-top: 3px; }
             .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; }
             .card { background: #f8fafc; padding: 15px; border-radius: 12px; border: 1px solid #e2e8f0; }
             .card p { margin: 0; font-size: 11px; color: #64748b; font-weight: bold; text-transform: uppercase; }
             .card h3 { margin: 5px 0 0; font-size: 20px; color: #0f172a; }
             table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
             th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
-            th { background: #f1f5f9; color: #475569; }
+            th { background: #004b30; color: white; }
+            .pdf-footer { margin-top: 40px; display: flex; justify-content: flex-end; align-items: center; }
+            .stamp-img { max-height: 70px; object-fit: contain; }
           </style>
         </head>
         <body>
-          <div class="report">
-            <div class="header">
+          <div class="pdf-header">
+            <div class="logo-title">
+              ${institute.logo_url ? `<img src="${institute.logo_url}" class="pdf-logo" />` : ''}
               <div>
-                <h1>${instituteName}</h1>
-                <p>Expense & Cost Management Report</p>
-              </div>
-              <div class="badge">Period: ${month}</div>
-            </div>
-
-            <div class="summary-grid">
-              <div class="card">
-                <p>Total Expenses Outflow</p>
-                <h3 style="color: #dc2626;">PKR ${totalExpensesRecorded.toLocaleString()}</h3>
-              </div>
-              <div class="card">
-                <p>Staff Payroll</p>
-                <h3>PKR ${totalStaffSalaries.toLocaleString()}</h3>
+                <h2>${institute.name || instituteName}</h2>
+                ${institute.tagline ? `<div class="tagline">${institute.tagline}</div>` : ''}
+                ${contactInfo ? `<div class="meta">${contactInfo}</div>` : ''}
               </div>
             </div>
-
-            <h3 style="font-size: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-top: 20px;">Staff Salaries Roster</h3>
-            <table>
-              <thead><tr><th>Staff Member & Role</th><th>Monthly Salary</th></tr></thead>
-              <tbody>${staffRowsHtml}</tbody>
-            </table>
-
-            <h3 style="font-size: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-top: 25px;">Recorded Overhead Expenses</h3>
-            <table>
-              <thead><tr><th>Title</th><th>Category</th><th>Amount</th></tr></thead>
-              <tbody>${customRowsHtml}</tbody>
-            </table>
+            <div style="text-align: right; font-size: 11px; color: #666;">
+              <strong>Report:</strong> Expense & Cost Management<br/>
+              <strong>Period:</strong> ${month}
+            </div>
           </div>
+
+          <div class="summary-grid">
+            <div class="card">
+              <p>Total Expenses Outflow</p>
+              <h3 style="color: #dc2626;">PKR ${totalExpensesRecorded.toLocaleString()}</h3>
+            </div>
+            <div class="card">
+              <p>Staff Payroll</p>
+              <h3>PKR ${totalStaffSalaries.toLocaleString()}</h3>
+            </div>
+          </div>
+
+          <h3 style="font-size: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-top: 20px; color: #004b30;">Staff Salaries Roster</h3>
+          <table>
+            <thead><tr><th>Staff Member & Role</th><th>Monthly Salary</th></tr></thead>
+            <tbody>${staffRowsHtml}</tbody>
+          </table>
+
+          <h3 style="font-size: 14px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin-top: 25px; color: #004b30;">Recorded Overhead Expenses</h3>
+          <table>
+            <thead><tr><th>Title</th><th>Category</th><th>Amount</th></tr></thead>
+            <tbody>${customRowsHtml}</tbody>
+          </table>
+
+          ${institute.stamp_url ? `
+            <div class="pdf-footer">
+              <div style="text-align: center;">
+                <img src="${institute.stamp_url}" class="stamp-img" />
+                <div style="font-size: 10px; color: #666; margin-top: 2px; border-top: 1px solid #ccc; padding-top: 2px;">Authorized Stamp</div>
+              </div>
+            </div>
+          ` : ''}
+
           <script>window.onload = function() { window.print(); };</script>
         </body>
       </html>
@@ -236,7 +274,7 @@ export default function ExpensesClient({ instituteId, instituteName }) {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Expenses & Cost Management</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Record overhead costs, view total expense meters, and analyze spending patterns &middot; <span className="text-[#004b30] font-semibold">{instituteName}</span>
+            Record overhead costs, view total expense meters, and analyze spending patterns &middot; <span className="text-[#004b30] font-semibold">{institute.name || instituteName}</span>
           </p>
         </div>
         

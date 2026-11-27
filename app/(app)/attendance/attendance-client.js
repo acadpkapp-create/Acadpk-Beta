@@ -56,6 +56,17 @@ export default function AttendanceClient({ instituteId, instituteName }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Institute profile details for PDF/Print headers & stamps
+  const [institute, setInstitute] = useState({
+    name: instituteName,
+    phone: '',
+    email: '',
+    address: '',
+    tagline: '',
+    logo_url: '',
+    stamp_url: ''
+  });
+
   // Active view: 'grid' | 'marking' | 'viewing'
   const [viewMode, setViewMode] = useState('grid');
   const [activeClass, setActiveClass] = useState(null);
@@ -75,16 +86,22 @@ export default function AttendanceClient({ instituteId, instituteName }) {
     setError('');
 
     const [
+      instRes,
       { data: classData, error: classErr },
       { data: studentData, error: studentErr },
       { data: attData, error: attErr },
     ] = await Promise.all([
+      supabase.from('institutes').select('*').eq('id', instituteId).maybeSingle(),
       supabase.from('classes').select('*').eq('institute_id', instituteId).order('name', { ascending: true }),
       supabase.from('students').select('*').eq('institute_id', instituteId).order('full_name', { ascending: true }),
       supabase.from('attendance').select('*').eq('institute_id', instituteId),
     ]);
 
     setLoading(false);
+
+    if (instRes.data) {
+      setInstitute(instRes.data);
+    }
 
     if (classErr || studentErr || attErr) {
       setError(classErr?.message || studentErr?.message || attErr?.message);
@@ -277,6 +294,12 @@ export default function AttendanceClient({ instituteId, instituteName }) {
       });
     }
 
+    const contactInfo = [
+      institute.phone ? `Phone: ${institute.phone}` : '',
+      institute.email ? `Email: ${institute.email}` : '',
+      institute.address ? `Address: ${institute.address}` : ''
+    ].filter(Boolean).join(' | ');
+
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
       <!DOCTYPE html>
@@ -284,11 +307,13 @@ export default function AttendanceClient({ instituteId, instituteName }) {
         <head>
           <title>${student.full_name} - Attendance Card (${monthName})</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #0f172a; padding: 35px; background: #fff; }
-            .card { border: 2px solid #004b30; border-radius: 12px; padding: 25px; }
-            .header { text-align: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 15px; margin-bottom: 20px; }
-            .header h1 { color: #004b30; margin: 0; font-size: 22px; }
-            .header p { color: #64748b; margin: 4px 0 0; font-size: 13px; }
+            body { font-family: sans-serif; padding: 25px; color: #333; background: #fff; }
+            .pdf-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #004b30; padding-bottom: 12px; margin-bottom: 20px; }
+            .logo-title { display: flex; align-items: center; gap: 15px; }
+            .pdf-logo { max-height: 55px; max-width: 55px; object-fit: contain; border-radius: 6px; }
+            h2 { margin: 0; color: #004b30; font-size: 22px; }
+            .tagline { font-style: italic; font-size: 11px; color: #555; margin: 2px 0; }
+            .meta { font-size: 11px; color: #666; margin-top: 3px; }
             .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: #f8fafc; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; }
             .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 25px; text-align: center; }
             .stat-box { background: #f1f5f9; padding: 12px; border-radius: 8px; }
@@ -296,64 +321,74 @@ export default function AttendanceClient({ instituteId, instituteName }) {
             .stat-box h3 { margin: 4px 0 0; font-size: 18px; color: #0f172a; }
             table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
             th { background: #004b30; color: #fff; text-align: left; padding: 8px 12px; font-weight: 600; }
-            .footer { margin-top: 40px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 12px; color: #64748b; }
-            .signature { border-top: 1px solid #cbd5e1; width: 180px; text-align: center; padding-top: 5px; }
+            .pdf-footer { margin-top: 40px; display: flex; justify-content: flex-end; align-items: center; }
+            .stamp-img { max-height: 70px; object-fit: contain; }
           </style>
         </head>
         <body>
-          <div class="card">
-            <div class="header">
-              <h1>${instituteName}</h1>
-              <p>Monthly Student Attendance Report &middot; ${monthName}</p>
-            </div>
-
-            <div class="info-grid">
-              <div><strong>Student Name:</strong> ${student.full_name}</div>
-              <div><strong>Roll Number:</strong> ${student.roll_number || 'N/A'}</div>
-              <div><strong>Class / Batch:</strong> ${group.name} ${group.section ? `(${group.section})` : ''}</div>
-              <div><strong>Parent Name:</strong> ${student.parent_name || 'N/A'}</div>
-            </div>
-
-            <div class="stats-grid">
-              <div class="stat-box">
-                <p>Present</p>
-                <h3 style="color: #059669;">${stats.present} Days</h3>
-              </div>
-              <div class="stat-box">
-                <p>Late</p>
-                <h3 style="color: #d97706;">${stats.late} Days</h3>
-              </div>
-              <div class="stat-box">
-                <p>Absent</p>
-                <h3 style="color: #dc2626;">${stats.absent} Days</h3>
-              </div>
-              <div class="stat-box" style="background: #e6f4ea;">
-                <p>Attendance Rate</p>
-                <h3 style="color: #004b30;">${stats.percentage}%</h3>
+          <div class="pdf-header">
+            <div class="logo-title">
+              ${institute.logo_url ? `<img src="${institute.logo_url}" class="pdf-logo" />` : ''}
+              <div>
+                <h2>${institute.name}</h2>
+                ${institute.tagline ? `<div class="tagline">${institute.tagline}</div>` : ''}
+                ${contactInfo ? `<div class="meta">${contactInfo}</div>` : ''}
               </div>
             </div>
-
-            <h4 style="margin: 0 0 10px; color: #334155;">Daily Attendance Log (${monthName})</h4>
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Remarks</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${logsHTML}
-              </tbody>
-            </table>
-
-            <div class="footer">
-              <p>Generated via AcadPK Portal on ${new Date().toLocaleDateString()}</p>
-              <div class="signature">
-                Principal / Admin Stamp
-              </div>
+            <div style="text-align: right; font-size: 11px; color: #666;">
+              <strong>Report:</strong> Attendance Card<br/>
+              <strong>Period:</strong> ${monthName}
             </div>
           </div>
+
+          <div class="info-grid">
+            <div><strong>Student Name:</strong> ${student.full_name}</div>
+            <div><strong>Roll Number:</strong> ${student.roll_number || 'N/A'}</div>
+            <div><strong>Class / Batch:</strong> ${group.name} ${group.section ? `(${group.section})` : ''}</div>
+            <div><strong>Parent Name:</strong> ${student.guardian_name || student.parent_name || 'N/A'}</div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <p>Present</p>
+              <h3 style="color: #059669;">${stats.present} Days</h3>
+            </div>
+            <div class="stat-box">
+              <p>Late</p>
+              <h3 style="color: #d97706;">${stats.late} Days</h3>
+            </div>
+            <div class="stat-box">
+              <p>Absent</p>
+              <h3 style="color: #dc2626;">${stats.absent} Days</h3>
+            </div>
+            <div class="stat-box" style="background: #e6f4ea;">
+              <p>Attendance Rate</p>
+              <h3 style="color: #004b30;">${stats.percentage}%</h3>
+            </div>
+          </div>
+
+          <h4 style="margin: 0 0 10px; color: #334155;">Daily Attendance Log (${monthName})</h4>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Remarks</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${logsHTML}
+            </tbody>
+          </table>
+
+          ${institute.stamp_url ? `
+            <div class="pdf-footer">
+              <div style="text-align: center;">
+                <img src="${institute.stamp_url}" class="stamp-img" />
+                <div style="font-size: 10px; color: #666; margin-top: 2px; border-top: 1px solid #ccc; padding-top: 2px;">Authorized Stamp</div>
+              </div>
+            </div>
+          ` : ''}
 
           <script>
             window.onload = function() { window.print(); };
@@ -374,15 +409,21 @@ export default function AttendanceClient({ instituteId, instituteName }) {
       const stats = getStudentMonthlyStats(s.id);
       rowsHTML += `
         <tr>
-          <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${index + 1}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee; font-weight: 600;">${s.full_name}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${s.roll_number || 'N/A'}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center; color: #059669; font-weight: 600;">${stats.present}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center; color: #dc2626; font-weight: 600;">${stats.absent}</td>
-          <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center; font-weight: bold;">${stats.percentage}%</td>
+          <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">${index + 1}</td>
+          <td style="padding: 10px; border: 1px solid #ddd; font-weight: 600;">${s.full_name}</td>
+          <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">${s.roll_number || 'N/A'}</td>
+          <td style="padding: 10px; border: 1px solid #ddd; text-align: center; color: #059669; font-weight: 600;">${stats.present}</td>
+          <td style="padding: 10px; border: 1px solid #ddd; text-align: center; color: #dc2626; font-weight: 600;">${stats.absent}</td>
+          <td style="padding: 10px; border: 1px solid #ddd; text-align: center; font-weight: bold;">${stats.percentage}%</td>
         </tr>
       `;
     });
+
+    const contactInfo = [
+      institute.phone ? `Phone: ${institute.phone}` : '',
+      institute.email ? `Email: ${institute.email}` : '',
+      institute.address ? `Address: ${institute.address}` : ''
+    ].filter(Boolean).join(' | ');
 
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
@@ -391,25 +432,35 @@ export default function AttendanceClient({ instituteId, instituteName }) {
         <head>
           <title>${group.name} - Attendance Report (${monthName})</title>
           <style>
-            body { font-family: Arial, sans-serif; color: #1e293b; padding: 30px; }
-            .header { text-align: center; border-bottom: 2px solid #004b30; padding-bottom: 15px; margin-bottom: 25px; }
-            .header h1 { color: #004b30; margin: 0; font-size: 24px; }
-            .header p { color: #64748b; margin: 5px 0 0; font-size: 14px; }
-            .meta { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 14px; font-weight: 600; }
-            table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-            th { background-color: #f8fafc; color: #475569; padding: 10px; border-bottom: 2px solid #cbd5e1; text-align: left; }
-            .footer { margin-top: 40px; text-align: right; font-size: 12px; color: #94a3b8; }
+            body { font-family: sans-serif; padding: 25px; color: #333; }
+            .pdf-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #004b30; padding-bottom: 12px; margin-bottom: 20px; }
+            .logo-title { display: flex; align-items: center; gap: 15px; }
+            .pdf-logo { max-height: 55px; max-width: 55px; object-fit: contain; border-radius: 6px; }
+            h2 { margin: 0; color: #004b30; font-size: 22px; }
+            .tagline { font-style: italic; font-size: 11px; color: #555; margin: 2px 0; }
+            .meta { font-size: 11px; color: #666; margin-top: 3px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
+            th { background: #004b30; color: white; padding: 10px; text-align: left; border: 1px solid #004b30; }
+            .pdf-footer { margin-top: 40px; display: flex; justify-content: flex-end; align-items: center; }
+            .stamp-img { max-height: 70px; object-fit: contain; }
           </style>
         </head>
         <body>
-          <div class="header">
-            <h1>${instituteName}</h1>
-            <p>Monthly Class Attendance Summary Report</p>
+          <div class="pdf-header">
+            <div class="logo-title">
+              ${institute.logo_url ? `<img src="${institute.logo_url}" class="pdf-logo" />` : ''}
+              <div>
+                <h2>${institute.name}</h2>
+                ${institute.tagline ? `<div class="tagline">${institute.tagline}</div>` : ''}
+                ${contactInfo ? `<div class="meta">${contactInfo}</div>` : ''}
+              </div>
+            </div>
+            <div style="text-align: right; font-size: 11px; color: #666;">
+              <strong>Class:</strong> ${group.name} ${group.section ? `(${group.section})` : ''}<br/>
+              <strong>Period:</strong> ${monthName}
+            </div>
           </div>
-          <div class="meta">
-            <span>Class / Batch: ${group.name} ${group.section ? `(${group.section})` : ''}</span>
-            <span>Billing Period: ${monthName}</span>
-          </div>
+
           <table>
             <thead>
               <tr>
@@ -425,9 +476,16 @@ export default function AttendanceClient({ instituteId, instituteName }) {
               ${rowsHTML}
             </tbody>
           </table>
-          <div class="footer">
-            <p>Generated automatically via AcadPK Portal</p>
-          </div>
+
+          ${institute.stamp_url ? `
+            <div class="pdf-footer">
+              <div style="text-align: center;">
+                <img src="${institute.stamp_url}" class="stamp-img" />
+                <div style="font-size: 10px; color: #666; margin-top: 2px; border-top: 1px solid #ccc; padding-top: 2px;">Authorized Stamp</div>
+              </div>
+            </div>
+          ` : ''}
+
           <script>
             window.onload = function() { window.print(); };
           </script>
@@ -444,7 +502,7 @@ export default function AttendanceClient({ instituteId, instituteName }) {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Attendance Manager</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Track daily sheets and export attendance reports &middot; <span className="text-[#006c4d] font-semibold">{instituteName}</span>
+            Track daily sheets and export attendance reports &middot; <span className="text-[#006c4d] font-semibold">{institute.name}</span>
           </p>
         </div>
 

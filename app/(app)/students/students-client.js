@@ -178,6 +178,17 @@ export default function StudentsClient({ instituteId, instituteName }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Institute profile details for PDF/Print headers & stamps
+  const [institute, setInstitute] = useState({
+    name: instituteName,
+    phone: '',
+    email: '',
+    address: '',
+    tagline: '',
+    logo_url: '',
+    stamp_url: ''
+  });
+
   // Modals & Drawer State
   const [classModalOpen, setClassModalOpen] = useState(false);
   const [classModalMode, setClassModalMode] = useState('add');
@@ -228,11 +239,13 @@ export default function StudentsClient({ instituteId, instituteName }) {
     const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
     const [
+      instRes,
       { data: studentData, error: studentErr },
       { data: classData, error: classErr },
       { data: feesData, error: feesErr },
       { data: staffData, error: staffErr },
     ] = await Promise.all([
+      supabase.from('institutes').select('*').eq('id', instituteId).maybeSingle(),
       supabase
         .from('students')
         .select('*')
@@ -256,6 +269,10 @@ export default function StudentsClient({ instituteId, instituteName }) {
     ]);
 
     setLoading(false);
+
+    if (instRes.data) {
+      setInstitute(instRes.data);
+    }
 
     if (studentErr) {
       setError(studentErr.message);
@@ -582,33 +599,71 @@ export default function StudentsClient({ instituteId, instituteName }) {
         </tr>
       `).join('');
 
+      const contactInfo = [
+        institute.phone ? `Phone: ${institute.phone}` : '',
+        institute.email ? `Email: ${institute.email}` : '',
+        institute.address ? `Address: ${institute.address}` : ''
+      ].filter(Boolean).join(' | ');
+
+      const classFilterLabel = exportClassTarget === 'all' ? 'All Classes / Complete Roster' : exportClassTarget;
+
       printWindow.document.write(`
         <html>
           <head>
-            <title>${instituteName} - Class Report</title>
+            <title>${institute.name} - Class Report</title>
             <style>
-              body { font-family: Arial, sans-serif; padding: 25px; color: #1e293b; }
-              h2 { color: #004b30; margin-bottom: 5px; }
-              table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
+              body { font-family: sans-serif; padding: 25px; color: #333; }
+              .pdf-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #004b30; padding-bottom: 12px; margin-bottom: 20px; }
+              .logo-title { display: flex; align-items: center; gap: 15px; }
+              .pdf-logo { max-height: 55px; max-width: 55px; object-fit: contain; border-radius: 6px; }
+              h2 { margin: 0; color: #004b30; font-size: 22px; }
+              .tagline { font-style: italic; font-size: 11px; color: #555; margin: 2px 0; }
+              .meta { font-size: 11px; color: #666; margin-top: 3px; }
+              table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
               th { background: #004b30; color: white; padding: 10px; text-align: left; }
+              .pdf-footer { margin-top: 40px; display: flex; justify-content: flex-end; align-items: center; }
+              .stamp-img { max-height: 70px; object-fit: contain; }
             </style>
           </head>
           <body>
-            <h2>${instituteName}</h2>
-            <p style="font-size: 12px; color: #64748b;">Class Filter: ${exportClassTarget === 'all' ? 'All Classes / Complete Roster' : exportClassTarget} | Date: ${new Date().toLocaleDateString()}</p>
+            <div class="pdf-header">
+              <div class="logo-title">
+                ${institute.logo_url ? `<img src="${institute.logo_url}" class="pdf-logo" />` : ''}
+                <div>
+                  <h2>${institute.name}</h2>
+                  ${institute.tagline ? `<div class="tagline">${institute.tagline}</div>` : ''}
+                  ${contactInfo ? `<div class="meta">${contactInfo}</div>` : ''}
+                </div>
+              </div>
+              <div style="text-align: right; font-size: 11px; color: #666;">
+                <strong>Class Filter:</strong> ${classFilterLabel}<br/>
+                <strong>Date:</strong> ${new Date().toLocaleDateString()}
+              </div>
+            </div>
+
             <table>
               <thead>
                 <tr>
                   <th>Roll #</th>
                   <th>Student Name</th>
-                  <th>Class / Batch</th>
+                  <th>Current Class</th>
                   <th>Guardian & Contact</th>
-                  <th>Monthly Fee</th>
-                  <th>Fee Status</th>
+                  <th>Fee (Rs.)</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>
             </table>
+
+            ${institute.stamp_url ? `
+              <div class="pdf-footer">
+                <div style="text-align: center;">
+                  <img src="${institute.stamp_url}" class="stamp-img" />
+                  <div style="font-size: 10px; color: #666; margin-top: 2px; border-top: 1px solid #ccc; pt: 2px;">Authorized Stamp</div>
+                </div>
+              </div>
+            ` : ''}
+
             <script>window.print();</script>
           </body>
         </html>
@@ -624,7 +679,7 @@ export default function StudentsClient({ instituteId, instituteName }) {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${instituteName.replace(/\s+/g, '_')}_${exportClassTarget === 'all' ? 'all_students' : exportClassTarget}_report.csv`;
+      a.download = `${institute.name.replace(/\s+/g, '_')}_${exportClassTarget === 'all' ? 'all_students' : exportClassTarget}_report.csv`;
       a.click();
       window.URL.revokeObjectURL(url);
     }
@@ -722,7 +777,7 @@ export default function StudentsClient({ instituteId, instituteName }) {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Students</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Manage enrollments, statuses, and profiles &middot; <span className="text-[#006c4d] font-semibold">{instituteName}</span>
+            Manage enrollments, statuses, and profiles &middot; <span className="text-[#006c4d] font-semibold">{institute.name}</span>
           </p>
         </div>
         <div className="flex items-center gap-2.5">

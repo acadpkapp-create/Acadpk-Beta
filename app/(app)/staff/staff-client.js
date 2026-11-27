@@ -58,7 +58,7 @@ function initials(name) {
     .join('');
 }
 
-export default function StaffClient({ academyId, academyName, instituteId, instituteName, initialStaff }) {
+export default function StaffClient({ academyId, academyName, instituteId, instituteName, instituteProfile, initialStaff }) {
   const activeId = academyId || instituteId;
   const activeName = academyName || instituteName || 'AcadPK Portal';
 
@@ -69,6 +69,17 @@ export default function StaffClient({ academyId, academyName, instituteId, insti
   const [classesList, setClassesList] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
+
+  // Institute details for branding/stamps
+  const [institute, setInstitute] = useState(instituteProfile || {
+    name: activeName,
+    phone: '',
+    email: '',
+    address: '',
+    tagline: '',
+    logo_url: '',
+    stamp_url: ''
+  });
 
   // Share Attendance State
   const [copiedLink, setCopiedLink] = useState(false);
@@ -102,13 +113,19 @@ export default function StaffClient({ academyId, academyName, instituteId, insti
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState('csv');
 
-  // Fetch available classes on mount
+  // Fetch available classes and institute profile on mount
   useEffect(() => {
-    async function fetchClasses() {
-      const { data: classesData } = await supabase.from('classes').select('id, name, section').eq('institute_id', activeId).order('name', { ascending: true });
-      if (classesData) setClassesList(classesData);
+    async function fetchData() {
+      if (activeId) {
+        const [{ data: classesData }, { data: instData }] = await Promise.all([
+          supabase.from('classes').select('id, name, section').eq('institute_id', activeId).order('name', { ascending: true }),
+          supabase.from('institutes').select('*').eq('id', activeId).maybeSingle()
+        ]);
+        if (classesData) setClassesList(classesData);
+        if (instData) setInstitute(instData);
+      }
     }
-    if (activeId) fetchClasses();
+    fetchData();
   }, [activeId]);
 
   // Filter staff by search and role
@@ -336,20 +353,46 @@ export default function StaffClient({ academyId, academyName, instituteId, insti
         </tr>
       `).join('');
 
+      const contactInfo = [
+        institute.phone ? `Phone: ${institute.phone}` : '',
+        institute.email ? `Email: ${institute.email}` : '',
+        institute.address ? `Address: ${institute.address}` : ''
+      ].filter(Boolean).join(' | ');
+
       printWindow.document.write(`
         <html>
           <head>
-            <title>${activeName} - Staff Directory Report</title>
+            <title>${institute.name || activeName} - Staff Directory Report</title>
             <style>
               body { font-family: sans-serif; padding: 25px; color: #333; }
-              h2 { margin-bottom: 4px; color: #004b30; }
+              .pdf-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #004b30; padding-bottom: 12px; margin-bottom: 20px; }
+              .logo-title { display: flex; align-items: center; gap: 15px; }
+              .pdf-logo { max-height: 55px; max-width: 55px; object-fit: contain; border-radius: 6px; }
+              h2 { margin: 0; color: #004b30; font-size: 22px; }
+              .tagline { font-style: italic; font-size: 11px; color: #555; margin: 2px 0; }
+              .meta { font-size: 11px; color: #666; margin-top: 3px; }
               table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
               th { background: #004b30; color: white; padding: 10px; text-align: left; }
+              .pdf-footer { margin-top: 40px; display: flex; justify-content: flex-end; align-items: center; }
+              .stamp-img { max-height: 70px; object-fit: contain; }
             </style>
           </head>
           <body>
-            <h2>${activeName}</h2>
-            <p style="font-size: 12px; color: #666;">Staff Directory & Payroll Report | Generated: ${new Date().toLocaleDateString()}</p>
+            <div class="pdf-header">
+              <div class="logo-title">
+                ${institute.logo_url ? `<img src="${institute.logo_url}" class="pdf-logo" />` : ''}
+                <div>
+                  <h2>${institute.name || activeName}</h2>
+                  ${institute.tagline ? `<div class="tagline">${institute.tagline}</div>` : ''}
+                  ${contactInfo ? `<div class="meta">${contactInfo}</div>` : ''}
+                </div>
+              </div>
+              <div style="text-align: right; font-size: 11px; color: #666;">
+                <strong>Report:</strong> Staff Directory & Payroll<br/>
+                <strong>Date:</strong> ${new Date().toLocaleDateString()}
+              </div>
+            </div>
+
             <table>
               <thead>
                 <tr>
@@ -363,6 +406,16 @@ export default function StaffClient({ academyId, academyName, instituteId, insti
               </thead>
               <tbody>${tableRows}</tbody>
             </table>
+
+            ${institute.stamp_url ? `
+              <div class="pdf-footer">
+                <div style="text-align: center;">
+                  <img src="${institute.stamp_url}" class="stamp-img" />
+                  <div style="font-size: 10px; color: #666; margin-top: 2px; border-top: 1px solid #ccc; padding-top: 2px;">Authorized Stamp</div>
+                </div>
+              </div>
+            ` : ''}
+
             <script>window.print();</script>
           </body>
         </html>
@@ -394,7 +447,7 @@ export default function StaffClient({ academyId, academyName, instituteId, insti
         <div>
           <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-slate-900">Staff Management</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Manage teachers, faculty & payroll &middot; <span className="text-[#006c4d] font-semibold">{activeName}</span>
+            Manage teachers, faculty & payroll &middot; <span className="text-[#006c4d] font-semibold">{institute.name || activeName}</span>
           </p>
         </div>
 

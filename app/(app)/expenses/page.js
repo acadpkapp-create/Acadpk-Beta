@@ -8,9 +8,10 @@ export default async function ExpensesPage() {
 
   if (!user) redirect('/login');
 
+  // Fetch complete institute profile including branding & stamps
   const { data: institute } = await supabase
     .from('institutes')
-    .select('id, name')
+    .select('*')
     .eq('user_id', user.id)
     .maybeSingle();
 
@@ -18,6 +19,7 @@ export default async function ExpensesPage() {
     <ExpensesClient 
       instituteId={institute?.id || null} 
       instituteName={institute?.name || 'AcadPK Portal'} 
+      instituteProfile={institute || null}
     />
   );
 }

@@ -4,6 +4,68 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase-client';
 
+const ACCOUNT_TYPES = [
+  { value: 'Bank', label: 'Bank Account' },
+  { value: 'EasyPaisa', label: 'EasyPaisa' },
+  { value: 'JazzCash', label: 'JazzCash' },
+  { value: 'SadaPay', label: 'SadaPay' },
+  { value: 'NayaPay', label: 'NayaPay' },
+  { value: 'Other', label: 'Other Account / Wallet' },
+];
+
+function createEmptyAccount(type = 'Bank') {
+  return {
+    id:
+      typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    type,
+    bank_name: '',
+    account_title: '',
+    account_number: '',
+  };
+}
+
+function buildInitialAccounts({
+  initialPaymentAccounts,
+  initialBankName,
+  initialAccountTitle,
+  initialAccountNumber,
+  initialMobileWallet,
+}) {
+  if (Array.isArray(initialPaymentAccounts) && initialPaymentAccounts.length > 0) {
+    return initialPaymentAccounts.map((acc) => ({
+      id: acc.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      type: acc.type || 'Bank',
+      bank_name: acc.bank_name || '',
+      account_title: acc.account_title || '',
+      account_number: acc.account_number || '',
+    }));
+  }
+
+  const migrated = [];
+  if (initialBankName || initialAccountNumber) {
+    migrated.push({
+      id: 'legacy-bank',
+      type: 'Bank',
+      bank_name: initialBankName || '',
+      account_title: initialAccountTitle || '',
+      account_number: initialAccountNumber || '',
+    });
+  }
+  if (initialMobileWallet) {
+    migrated.push({
+      id: 'legacy-wallet',
+      type: 'EasyPaisa',
+      bank_name: '',
+      account_title: initialAccountTitle || '',
+      account_number: initialMobileWallet || '',
+    });
+  }
+
+  return migrated.length > 0 ? migrated : [createEmptyAccount('Bank')];
+}
+
 function IconTrash(props) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" {...props}>
@@ -42,7 +104,12 @@ export default function SettingsClient({
   initialAddress,
   initialTagline,
   initialLogoUrl,
-  initialStampUrl
+  initialStampUrl,
+  initialBankName,
+  initialAccountTitle,
+  initialAccountNumber,
+  initialMobileWallet,
+  initialPaymentAccounts = []
 }) {
   const router = useRouter();
   const supabase = createClient();
@@ -52,6 +119,17 @@ export default function SettingsClient({
   const [email, setEmail] = useState(initialEmail);
   const [address, setAddress] = useState(initialAddress);
   const [tagline, setTagline] = useState(initialTagline);
+
+  // Multi-account Fee Payment Details (used on unpaid Fee Vouchers & WhatsApp reminders)
+  const [paymentAccounts, setPaymentAccounts] = useState(() =>
+    buildInitialAccounts({
+      initialPaymentAccounts,
+      initialBankName,
+      initialAccountTitle,
+      initialAccountNumber,
+      initialMobileWallet,
+    })
+  );
 
   // Image states & live previews
   const [logoUrl, setLogoUrl] = useState(initialLogoUrl || '');
@@ -77,6 +155,30 @@ export default function SettingsClient({
   const [confirmText, setConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+
+  function addPaymentAccount() {
+    setPaymentAccounts((prev) => [...prev, createEmptyAccount('EasyPaisa')]);
+  }
+
+  function updatePaymentAccount(id, field, value) {
+    setPaymentAccounts((prev) =>
+      prev.map((acc) => {
+        if (acc.id !== id) return acc;
+        const next = { ...acc, [field]: value };
+        if (field === 'type' && value !== 'Bank') {
+          next.bank_name = '';
+        }
+        return next;
+      })
+    );
+  }
+
+  function removePaymentAccount(id) {
+    setPaymentAccounts((prev) => {
+      const remaining = prev.filter((acc) => acc.id !== id);
+      return remaining.length > 0 ? remaining : [createEmptyAccount('Bank')];
+    });
+  }
 
   async function uploadFileToStorage(file, prefix) {
     if (!file) return null;
@@ -117,12 +219,35 @@ export default function SettingsClient({
         uploadedStampUrl = await uploadFileToStorage(stampFile, 'stamp');
       }
 
+      const cleanedAccounts = paymentAccounts
+        .map((acc) => ({
+          id: acc.id,
+          type: acc.type || 'Bank',
+          bank_name: acc.type === 'Bank' ? (acc.bank_name || '').trim() : '',
+          account_title: (acc.account_title || '').trim(),
+          account_number: (acc.account_number || '').trim(),
+        }))
+        .filter((acc) => acc.bank_name || acc.account_title || acc.account_number);
+
+      const firstBank = cleanedAccounts.find((acc) => acc.type === 'Bank');
+      const firstWallet = cleanedAccounts.find((acc) => acc.type !== 'Bank');
+      const primaryTitle =
+        firstBank?.account_title ||
+        firstWallet?.account_title ||
+        cleanedAccounts[0]?.account_title ||
+        '';
+
       const { error } = await supabase.from('institutes').update({
         name: academyName.trim(),
         phone: phone.trim(),
         email: email.trim(),
         address: address.trim(),
         tagline: tagline.trim(),
+        payment_accounts: cleanedAccounts,
+        bank_name: firstBank?.bank_name || '',
+        account_title: primaryTitle,
+        account_number: firstBank?.account_number || '',
+        mobile_wallet: firstWallet?.account_number || '',
         logo_url: uploadedLogoUrl,
         stamp_url: uploadedStampUrl,
         updated_at: new Date().toISOString()
@@ -130,6 +255,7 @@ export default function SettingsClient({
 
       if (error) throw error;
 
+      setPaymentAccounts(cleanedAccounts.length > 0 ? cleanedAccounts : [createEmptyAccount('Bank')]);
       if (uploadedLogoUrl) setLogoUrl(uploadedLogoUrl);
       if (uploadedStampUrl) setStampUrl(uploadedStampUrl);
       setLogoFile(null);
@@ -287,6 +413,107 @@ export default function SettingsClient({
               placeholder="e.g. Main Market, Sector G-8, Islamabad"
               className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus:border-[#006c4d] bg-white shadow-2xs"
             />
+          </div>
+
+          {/* Fee Payment & Banking Details (Multi-Account) */}
+          <div className="pt-4 border-t border-slate-100 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Fee Payment & Banking Accounts</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Add as many banks or wallets as you need. Shown clearly as a payment reminder on unpaid vouchers and WhatsApp reminders.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addPaymentAccount}
+                className="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-[#006c4d] font-bold text-xs rounded-xl transition-colors cursor-pointer shrink-0"
+              >
+                + Add Account
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {paymentAccounts.map((acc, index) => {
+                const isBank = acc.type === 'Bank';
+                return (
+                  <div
+                    key={acc.id}
+                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Account #{index + 1}
+                      </span>
+                      {paymentAccounts.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removePaymentAccount(acc.id)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                        >
+                          <IconTrash width={14} height={14} />
+                          Remove
+                        </button>
+                      )}
+                    </div>
+
+                    <div className={`grid gap-3 ${isBank ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Account Type</label>
+                        <select
+                          value={acc.type}
+                          onChange={(e) => updatePaymentAccount(acc.id, 'type', e.target.value)}
+                          className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm font-semibold outline-none focus:border-[#006c4d] bg-white shadow-2xs"
+                        >
+                          {ACCOUNT_TYPES.map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {isBank && (
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Bank Name</label>
+                          <input
+                            type="text"
+                            value={acc.bank_name}
+                            onChange={(e) => updatePaymentAccount(acc.id, 'bank_name', e.target.value)}
+                            placeholder="e.g. Meezan Bank, HBL, Alfalah"
+                            className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm font-semibold outline-none focus:border-[#006c4d] bg-white shadow-2xs"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Account Title</label>
+                        <input
+                          type="text"
+                          value={acc.account_title}
+                          onChange={(e) => updatePaymentAccount(acc.id, 'account_title', e.target.value)}
+                          placeholder="e.g. AcadPK Institute"
+                          className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm font-semibold outline-none focus:border-[#006c4d] bg-white shadow-2xs"
+                        />
+                      </div>
+
+                      <div className={isBank ? 'sm:col-span-2' : ''}>
+                        <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                          {isBank ? 'Account Number / IBAN' : `${acc.type} Mobile / Account Number`}
+                        </label>
+                        <input
+                          type="text"
+                          value={acc.account_number}
+                          onChange={(e) => updatePaymentAccount(acc.id, 'account_number', e.target.value)}
+                          placeholder={isBank ? 'e.g. PK36MEZN0001234567890123' : 'e.g. 0300-1234567'}
+                          className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm font-mono font-semibold outline-none focus:border-[#006c4d] bg-white shadow-2xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Logo & Stamp Image File Uploads with Live Previews */}

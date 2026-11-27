@@ -16,7 +16,7 @@ export default async function SettingsPage() {
   // Fetch full institute profile safely
   const { data: instituteRow } = await supabase
     .from('institutes')
-    .select('id, name, type, phone, email, address, tagline, logo_url, stamp_url')
+    .select('id, name, type, phone, email, address, tagline, logo_url, stamp_url, bank_name, account_title, account_number, mobile_wallet, payment_accounts')
     .eq('user_id', user.id)
     .maybeSingle();
 
@@ -33,6 +33,11 @@ export default async function SettingsPage() {
       initialTagline={instituteRow?.tagline || ''}
       initialLogoUrl={instituteRow?.logo_url || ''}
       initialStampUrl={instituteRow?.stamp_url || ''}
+      initialBankName={instituteRow?.bank_name || ''}
+      initialAccountTitle={instituteRow?.account_title || ''}
+      initialAccountNumber={instituteRow?.account_number || ''}
+      initialMobileWallet={instituteRow?.mobile_wallet || ''}
+      initialPaymentAccounts={Array.isArray(instituteRow?.payment_accounts) ? instituteRow.payment_accounts : []}
     />
   );
 }

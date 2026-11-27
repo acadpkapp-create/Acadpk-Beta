@@ -13,17 +13,18 @@ export default async function FeesPage() {
     redirect('/login');
   }
 
-  // Fetch the user's institute for proper multi-tenant isolation
+  // Fetch full institute row for branding, stamp, and banking details
   const { data: institute } = await supabase
     .from('institutes')
-    .select('id, name')
+    .select('*')
     .eq('user_id', user.id)
     .maybeSingle();
 
   return (
-    <FeesClient 
-      instituteId={institute?.id || null} 
-      instituteName={institute?.name || 'AcadPK Portal'} 
+    <FeesClient
+      instituteId={institute?.id || null}
+      instituteName={institute?.name || 'AcadPK Portal'}
+      instituteProfile={institute || null}
     />
   );
 }
