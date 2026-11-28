@@ -5,7 +5,43 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase-client';
 
 function currentMonthStr() {
-  return new Date().toISOString().slice(0, 7); // "2026-10"
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
+function formatMonthLabel(ym) {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '';
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1, 1);
+  return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function formatShortDate(isoStr) {
+  if (!isoStr) return 'Never';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return 'Never';
+  return d.toLocaleDateString('en-PK', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function toWaPhone(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (!d || /^0+$/.test(d)) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = '92' + d.slice(1);
+  else if (d.length === 10 && d.startsWith('3')) d = '92' + d;
+  return d.length >= 11 ? d : '';
+}
+
+function hasValidFeeAmount(val) {
+  if (val === null || val === undefined || val === '') return false;
+  const num = Number(val);
+  return Number.isFinite(num) && num > 0;
 }
 
 function escapeHtml(value) {
@@ -59,6 +95,27 @@ function formatAccountLabel(acc) {
   return acc.bank_name ? `${acc.type} - ${acc.bank_name}` : acc.type;
 }
 
+function sanitizeVcfText(str) {
+  return String(str || '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/;/g, ',')
+    .trim();
+}
+
+function buildVcf(rows) {
+  return rows
+    .map((r) =>
+      [
+        'BEGIN:VCARD',
+        'VERSION:3.0',
+        `FN:AcadPK ${sanitizeVcfText(r.label)}`,
+        `TEL;TYPE=CELL:+${r.phone}`,
+        'END:VCARD',
+      ].join('\n')
+    )
+    .join('\n');
+}
+
 function IconArrowLeft(props) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
@@ -110,10 +167,16 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  const [viewMode, setViewMode] = useState('grid');
+  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'detailing' | 'followup'
   const [activeClassGroup, setActiveClassGroup] = useState(null);
+  const [followUpClassFilter, setFollowUpClassFilter] = useState('ALL');
   const [actionLoading, setActionLoading] = useState(false);
+
+  // Post-Generate Announcement Modal state
+  const [announcementModal, setAnnouncementModal] = useState(null);
+  // { createdCount, classId, className, scopeStudents, message, copied }
 
   const supabase = createClient();
 
@@ -189,34 +252,269 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     return groups;
   }, [classes, students]);
 
-  async function handleGenerateBatchFees(group) {
-    const unbilledStudents = group.students.filter((s) => !fees[s.id]);
-    if (unbilledStudents.length === 0) {
-      alert(`All students in ${group.name} are already billed for ${month}!`);
+  function buildAnnouncementTemplate(targetClassName) {
+    const displayName = institute?.name || activeName;
+    const monthText = formatMonthLabel(month);
+    const classLabel = targetClassName || 'All Classes';
+    const accounts = normalizePaymentAccounts(institute);
+
+    const accountLines =
+      accounts.length > 0
+        ? accounts
+            .map((acc) => {
+              const label = formatAccountLabel(acc);
+              const titlePart = acc.account_title ? ` | ${acc.account_title}` : '';
+              const numPart = acc.account_number ? ` | ${acc.account_number}` : '';
+              return `${label}${titlePart}${numPart}`;
+            })
+            .join('\n')
+        : 'Official institute payment accounts (see voucher link)';
+
+    return [
+      `Assalam o Alaikum. Fee notice from ${displayName} for ${monthText} (Class ${classLabel}).`,
+      `Please pay to:`,
+      accountLines,
+      `Please send the payment screenshot with the student's name. Anyone with a pending balance will get a personal voucher link.`,
+    ].join('\n');
+  }
+
+  function openAnnouncementForScope({ createdCount, classId, className, scopeStudents }) {
+    const validClassId = classId && classId !== '__unassigned__' ? classId : null;
+    setAnnouncementModal({
+      createdCount,
+      classId: validClassId,
+      className: className || 'All Classes',
+      scopeStudents: scopeStudents || [],
+      message: buildAnnouncementTemplate(className || 'All Classes'),
+      copied: false,
+    });
+  }
+
+  async function logAnnouncementAction(actionType) {
+    if (!announcementModal || !activeId) return;
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      await supabase.from('fee_announcements').insert({
+        institute_id: activeId,
+        class_id: announcementModal.classId,
+        fee_month: month,
+        action_type: actionType,
+        opened_by: userData?.user?.id || null,
+      });
+    } catch {
+      // Non-blocking log
+    }
+  }
+
+  async function handleAnnouncementOpenWhatsApp() {
+    if (!announcementModal) return;
+    await logAnnouncementAction('open_whatsapp');
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(announcementModal.message)}`,
+      '_blank'
+    );
+  }
+
+  async function handleAnnouncementCopyMessage() {
+    if (!announcementModal) return;
+    try {
+      await navigator.clipboard.writeText(announcementModal.message);
+      await logAnnouncementAction('copy_message');
+      setAnnouncementModal((prev) => (prev ? { ...prev, copied: true } : null));
+      setTimeout(() => {
+        setAnnouncementModal((prev) => (prev ? { ...prev, copied: false } : null));
+      }, 2000);
+    } catch {
+      setError('Could not copy message to clipboard.');
+    }
+  }
+
+  function handleDownloadClassVcf() {
+    if (!announcementModal) return;
+    const seenPhones = new Set();
+    const vcfRows = [];
+
+    for (const st of announcementModal.scopeStudents || []) {
+      const phone = toWaPhone(st.parent_phone);
+      if (!phone || seenPhones.has(phone)) continue;
+      seenPhones.add(phone);
+      const label = st.class_name ? `${st.full_name} (${st.class_name})` : st.full_name;
+      vcfRows.push({ label, phone });
+    }
+
+    if (vcfRows.length === 0) {
+      setError('No valid parent phone numbers found to export for this selection.');
       return;
     }
+
+    const vcfContent = buildVcf(vcfRows);
+    const blob = new Blob([vcfContent], { type: 'text/vcard;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const safeSlug = String(announcementModal.className || 'class')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `acadpk-parents-${safeSlug || 'all'}-${month}.vcf`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setNotice(`Downloaded ${vcfRows.length} unique parent contact(s) (.vcf) for ${announcementModal.className}.`);
+  }
+
+  function getBillablePlan(studentList) {
+    const unbilled = studentList.filter((s) => !fees[s.id]);
+    const billable = unbilled.filter((s) => hasValidFeeAmount(s.fee_amount));
+    const skippedMissingFee = unbilled.filter((s) => !hasValidFeeAmount(s.fee_amount));
+    const totalAmount = billable.reduce((sum, s) => sum + Number(s.fee_amount), 0);
+    return { unbilled, billable, skippedMissingFee, totalAmount };
+  }
+
+  async function handleGenerateBatchFees(group) {
+    const { unbilled, billable, skippedMissingFee, totalAmount } = getBillablePlan(group.students);
+
+    if (unbilled.length === 0) {
+      setNotice(`All students in ${group.name} are already billed for ${month}.`);
+      return;
+    }
+
+    if (billable.length === 0) {
+      setError(
+        `Skipped ${skippedMissingFee.length} student(s) in ${group.name} because no fee amount is set on their profile.`
+      );
+      return;
+    }
+
+    const skipNote =
+      skippedMissingFee.length > 0
+        ? `\n${skippedMissingFee.length} student(s) will be skipped (no fee amount set).`
+        : '';
+
+    const confirmed = window.confirm(
+      `Generate ${month} fees for ${billable.length} student(s) in ${group.name} totaling PKR ${totalAmount.toLocaleString()}?${skipNote}`
+    );
+    if (!confirmed) return;
 
     setActionLoading(true);
     setError('');
+    setNotice('');
 
-    const rows = unbilledStudents.map((s) => ({
+    const rows = billable.map((s) => ({
       academy_id: activeId,
+      institute_id: activeId,
       student_id: s.id,
       fee_month: month,
-      amount: s.fee_amount ?? 5000,
+      amount: Number(s.fee_amount),
       status: 'due',
     }));
 
-    const { error: insertErr } = await supabase.from('fees').insert(rows);
+    const { data: insertedRows, error: upsertErr } = await supabase
+      .from('fees')
+      .upsert(rows, { onConflict: 'student_id,fee_month', ignoreDuplicates: true })
+      .select('id');
+
     setActionLoading(false);
 
-    if (insertErr) {
-      setError(insertErr.message);
+    if (upsertErr) {
+      setError(upsertErr.message);
       return;
     }
 
-    loadData();
+    const createdCount = Array.isArray(insertedRows) ? insertedRows.length : billable.length;
+
+    const msgParts = [`Generated ${month} fees for ${createdCount} student(s) in ${group.name}.`];
+    if (skippedMissingFee.length > 0) {
+      msgParts.push(
+        `Skipped ${skippedMissingFee.length} (missing fee amount): ${skippedMissingFee.map((s) => s.full_name).join(', ')}.`
+      );
+    }
+    setNotice(msgParts.join(' '));
+
+    await loadData();
     router.refresh();
+
+    if (createdCount > 0) {
+      openAnnouncementForScope({
+        createdCount,
+        classId: group.id,
+        className: group.name,
+        scopeStudents: group.students,
+      });
+    }
+  }
+
+  async function handleGenerateAllClasses() {
+    const { billable, skippedMissingFee, totalAmount } = getBillablePlan(students);
+
+    if (billable.length === 0) {
+      setNotice(
+        skippedMissingFee.length > 0
+          ? `No fees generated: ${skippedMissingFee.length} unbilled student(s) have no fee amount set.`
+          : `All enrolled students already have fee records for ${month}.`
+      );
+      return;
+    }
+
+    const skipNote =
+      skippedMissingFee.length > 0
+        ? `\n${skippedMissingFee.length} unbilled student(s) without a fee amount will be skipped.`
+        : '';
+
+    const confirmed = window.confirm(
+      `Generate ${month} fees across all classes for ${billable.length} student(s) totaling PKR ${totalAmount.toLocaleString()}?${skipNote}`
+    );
+    if (!confirmed) return;
+
+    setActionLoading(true);
+    setError('');
+    setNotice('');
+
+    const rows = billable.map((s) => ({
+      academy_id: activeId,
+      institute_id: activeId,
+      student_id: s.id,
+      fee_month: month,
+      amount: Number(s.fee_amount),
+      status: 'due',
+    }));
+
+    const { data: insertedRows, error: upsertErr } = await supabase
+      .from('fees')
+      .upsert(rows, { onConflict: 'student_id,fee_month', ignoreDuplicates: true })
+      .select('id');
+
+    setActionLoading(false);
+
+    if (upsertErr) {
+      setError(upsertErr.message);
+      return;
+    }
+
+    const createdCount = Array.isArray(insertedRows) ? insertedRows.length : billable.length;
+
+    const msgParts = [`Generated ${month} fees for ${createdCount} student(s) across all classes.`];
+    if (skippedMissingFee.length > 0) {
+      msgParts.push(
+        `Skipped ${skippedMissingFee.length} (missing fee amount): ${skippedMissingFee.map((s) => s.full_name).join(', ')}.`
+      );
+    }
+    setNotice(msgParts.join(' '));
+
+    await loadData();
+    router.refresh();
+
+    if (createdCount > 0) {
+      openAnnouncementForScope({
+        createdCount,
+        classId: null,
+        className: 'All Classes',
+        scopeStudents: students,
+      });
+    }
   }
 
   async function toggleFeeStatus(student) {
@@ -224,52 +522,100 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     if (!existingFee) return;
 
     const newStatus = existingFee.status === 'paid' ? 'due' : 'paid';
+    const newPaidAt = newStatus === 'paid' ? new Date().toISOString() : null;
 
     setFees((prev) => ({
       ...prev,
-      [student.id]: { ...existingFee, status: newStatus, paid_at: newStatus === 'paid' ? new Date().toISOString() : null },
+      [student.id]: { ...existingFee, status: newStatus, paid_at: newPaidAt },
     }));
 
-    await supabase
+    const { error: updErr } = await supabase
       .from('fees')
-      .update({ status: newStatus, paid_at: newStatus === 'paid' ? new Date().toISOString() : null })
+      .update({ status: newStatus, paid_at: newPaidAt })
       .eq('id', existingFee.id);
+
+    if (updErr) {
+      setError(updErr.message);
+      await loadData();
+      return;
+    }
 
     router.refresh();
   }
 
   async function handleMarkAllPaid(group) {
-    setActionLoading(true);
-    setError('');
+    const unpaidExistingIds = group.students
+      .map((st) => fees[st.id])
+      .filter((f) => f && f.status !== 'paid')
+      .map((f) => f.id);
 
-    for (const st of group.students) {
-      const existing = fees[st.id];
-      if (existing) {
-        await supabase
-          .from('fees')
-          .update({ status: 'paid', paid_at: new Date().toISOString() })
-          .eq('id', existing.id);
-      } else {
-        await supabase.from('fees').insert({
-          academy_id: activeId,
-          student_id: st.id,
-          fee_month: month,
-          amount: st.fee_amount ?? 5000,
-          status: 'paid',
-          paid_at: new Date().toISOString(),
-        });
-      }
+    const unbilledBillable = group.students.filter(
+      (st) => !fees[st.id] && hasValidFeeAmount(st.fee_amount)
+    );
+
+    const skippedUnbilledCount = group.students.filter(
+      (st) => !fees[st.id] && !hasValidFeeAmount(st.fee_amount)
+    ).length;
+
+    const totalCount = unpaidExistingIds.length + unbilledBillable.length;
+    if (totalCount === 0) {
+      setNotice(`All billable students in ${group.name} are already marked Paid for ${month}.`);
+      return;
     }
 
-    setActionLoading(false);
-    loadData();
-    router.refresh();
+    const skipText =
+      skippedUnbilledCount > 0 ? ` (${skippedUnbilledCount} unbilled with no fee set will be skipped)` : '';
+
+    const confirmed = window.confirm(
+      `Mark ${totalCount} student(s) in ${group.name} as Paid for ${month}?${skipText}`
+    );
+    if (!confirmed) return;
+
+    setActionLoading(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const paidAt = new Date().toISOString();
+
+      if (unpaidExistingIds.length > 0) {
+        const { error: updErr } = await supabase
+          .from('fees')
+          .update({ status: 'paid', paid_at: paidAt })
+          .in('id', unpaidExistingIds);
+        if (updErr) throw updErr;
+      }
+
+      if (unbilledBillable.length > 0) {
+        const insertRows = unbilledBillable.map((st) => ({
+          academy_id: activeId,
+          institute_id: activeId,
+          student_id: st.id,
+          fee_month: month,
+          amount: Number(st.fee_amount),
+          status: 'paid',
+          paid_at: paidAt,
+        }));
+        const { error: insErr } = await supabase
+          .from('fees')
+          .upsert(insertRows, { onConflict: 'student_id,fee_month', ignoreDuplicates: true });
+        if (insErr) throw insErr;
+      }
+
+      setNotice(`Marked ${totalCount} student(s) in ${group.name} as Paid for ${month}.`);
+      await loadData();
+      router.refresh();
+    } catch (err) {
+      setError(err.message || 'Failed to mark students paid.');
+    } finally {
+      setActionLoading(false);
+    }
   }
 
   function handlePrintVoucher(student) {
     const feeRow = fees[student.id];
-    const amount = feeRow?.amount ?? student.fee_amount ?? 5000;
-    const formattedAmount = Number(amount).toLocaleString();
+    const rawAmount = feeRow?.amount ?? student.fee_amount;
+    const formattedAmount = hasValidFeeAmount(rawAmount) ? Number(rawAmount).toLocaleString() : 'Not Set';
     const status = feeRow ? feeRow.status : 'not_billed';
     const isPaid = status === 'paid';
     const displayName = institute?.name || activeName;
@@ -385,7 +731,7 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
             </div>
             <div class="amount-box">
               <p style="margin:0; font-size:11px; color:#cbd5e1; font-weight:bold; text-transform:uppercase; letter-spacing:1px;">${isPaid ? 'Paid Fee Amount' : 'Total Payable Due Amount'}</p>
-              <h2>PKR ${escapeHtml(formattedAmount)}</h2>
+              <h2>${hasValidFeeAmount(rawAmount) ? `PKR ${escapeHtml(formattedAmount)}` : 'Fee Not Set'}</h2>
             </div>
             ${paymentMethodsHtml}
             ${stampHtml}
@@ -397,16 +743,26 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     printWindow.document.close();
   }
 
-  function handleSendWhatsApp(student) {
+  async function handleSendWhatsApp(student) {
     const feeRow = fees[student.id];
-    const amount = feeRow?.amount ?? student.fee_amount ?? 5000;
-    const phone = student.parent_phone || '';
-    const isPaid = feeRow?.status === 'paid';
+    if (!feeRow?.id) {
+      setError(`Generate a ${month} fee bill for ${student.full_name} before sending a WhatsApp voucher link.`);
+      return;
+    }
+
+    const waPhone = toWaPhone(student.parent_phone);
+    if (!waPhone) {
+      setError(`Invalid or missing parent phone number for ${student.full_name} (${student.parent_phone || 'blank'}).`);
+      return;
+    }
+
+    const amount = Number(feeRow.amount ?? student.fee_amount ?? 0);
+    const isPaid = feeRow.status === 'paid';
     const displayName = institute?.name || activeName;
     const accounts = normalizePaymentAccounts(institute);
 
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const voucherLink = feeRow?.id ? `${origin}/voucher/${feeRow.id}` : `${origin}/fees`;
+    const voucherLink = `${origin}/voucher/${feeRow.id}`;
 
     const paymentLines = [];
     if (!isPaid) {
@@ -422,44 +778,75 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
 
     const message = isPaid
       ? encodeURIComponent(
-          `*${displayName} - Fee Receipt (${month})*\nStudent: ${student.full_name} (${student.class_name || 'General'})\nAmount Paid: PKR ${Number(amount).toLocaleString()}\nStatus: PAID ✓\nView/Download Receipt: ${voucherLink}`
+          `*${displayName} - Fee Receipt (${month})*\nStudent: ${student.full_name} (${student.class_name || 'General'})\nAmount Paid: PKR ${amount.toLocaleString()}\nStatus: PAID ✓\nView/Download Receipt: ${voucherLink}`
         )
       : encodeURIComponent(
-          `*${displayName} - Fee Payment Reminder (${month})*\nStudent: ${student.full_name} (${student.class_name || 'General'})\nAmount Due: PKR ${Number(amount).toLocaleString()}\nStatus: UNPAID${paymentBlock}\nView/Download Voucher: ${voucherLink}`
+          `*${displayName} - Fee Payment Reminder (${month})*\nStudent: ${student.full_name} (${student.class_name || 'General'})\nAmount Due: PKR ${amount.toLocaleString()}\nStatus: UNPAID${paymentBlock}\nView/Download Voucher: ${voucherLink}`
         );
 
-    if (phone) {
-      window.open(`https://wa.me/${phone.replace(/[^0-9]/g, '')}?text=${message}`, '_blank');
-    } else {
-      alert(`No valid phone number found for ${student.full_name}.`);
-    }
+    const nowIso = new Date().toISOString();
+    const nextCount = Number(feeRow.reminder_count || 0) + 1;
+
+    setFees((prev) => ({
+      ...prev,
+      [student.id]: { ...feeRow, last_reminded_at: nowIso, reminder_count: nextCount },
+    }));
+
+    await supabase
+      .from('fees')
+      .update({ last_reminded_at: nowIso, reminder_count: nextCount })
+      .eq('id', feeRow.id);
+
+    window.open(`https://wa.me/${waPhone}?text=${message}`, '_blank');
   }
+
+  const dueFollowUpRows = useMemo(() => {
+    return students
+      .map((st) => ({ student: st, fee: fees[st.id] }))
+      .filter(({ fee }) => fee && fee.status === 'due')
+      .filter(({ student }) => {
+        if (followUpClassFilter === 'ALL') return true;
+        return (student.class_name || 'General / Unassigned') === followUpClassFilter;
+      });
+  }, [students, fees, followUpClassFilter]);
+
+  const followUpClassOptions = useMemo(() => {
+    const names = new Set();
+    students.forEach((st) => {
+      const f = fees[st.id];
+      if (f && f.status === 'due') {
+        names.add(st.class_name || 'General / Unassigned');
+      }
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [students, fees]);
 
   const totalCollected = students.reduce((sum, s) => {
     const f = fees[s.id];
-    const itemAmount = Number(f?.amount ?? s.fee_amount ?? 5000);
-    return sum + (f && f.status === 'paid' ? itemAmount : 0);
+    if (!f || f.status !== 'paid') return sum;
+    return sum + Number(f.amount ?? 0);
   }, 0);
 
   const totalDue = students.reduce((sum, s) => {
     const f = fees[s.id];
-    const itemAmount = Number(f?.amount ?? s.fee_amount ?? 5000);
-    return sum + (f && f.status === 'due' ? itemAmount : 0);
+    if (!f || f.status !== 'due') return sum;
+    return sum + Number(f.amount ?? 0);
   }, 0);
+
+  const allClassesBillablePlan = useMemo(() => getBillablePlan(students), [students, fees]);
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-container-max mx-auto w-full space-y-6 bg-background min-h-screen text-slate-900">
-      
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Fee Management</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Batch billing, automated WhatsApp reminders &middot; <span className="text-[#006c4d] font-semibold">{activeName}</span>
+            Batch billing, WhatsApp reminders &middot; <span className="text-[#006c4d] font-semibold">{activeName}</span>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {viewMode === 'detailing' && (
+          {viewMode !== 'grid' && (
             <button
               onClick={() => {
                 setViewMode('grid');
@@ -469,6 +856,27 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
             >
               <IconArrowLeft width={16} height={16} />
               Back to Classes
+            </button>
+          )}
+
+          {viewMode === 'grid' && (
+            <button
+              onClick={() => setViewMode('followup')}
+              className="px-4 py-2.5 bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+            >
+              Due Follow-Up ({dueFollowUpRows.length})
+            </button>
+          )}
+
+          {viewMode === 'grid' && students.length > 0 && (
+            <button
+              onClick={handleGenerateAllClasses}
+              disabled={actionLoading || allClassesBillablePlan.billable.length === 0}
+              className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-2xs"
+            >
+              {allClassesBillablePlan.billable.length === 0 && allClassesBillablePlan.unbilled.length === 0
+                ? 'All Classes Billed'
+                : 'Generate for All Classes'}
             </button>
           )}
 
@@ -487,6 +895,12 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
       {error && (
         <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
           {error}
+        </div>
+      )}
+
+      {notice && (
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-[#006c4d] text-xs font-semibold">
+          {notice}
         </div>
       )}
 
@@ -513,13 +927,15 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
                 </div>
               ) : (
                 classGroups.map((group) => {
-                  const unbilledCount = group.students.filter((s) => !fees[s.id]).length;
+                  const { unbilled, billable } = getBillablePlan(group.students);
                   const unpaidCount = group.students.filter((s) => fees[s.id] && fees[s.id].status === 'due').length;
                   const groupCollected = group.students.reduce((sum, s) => {
                     const f = fees[s.id];
-                    const itemAmount = Number(f?.amount ?? s.fee_amount ?? 5000);
-                    return sum + (f && f.status === 'paid' ? itemAmount : 0);
+                    if (!f || f.status !== 'paid') return sum;
+                    return sum + Number(f.amount ?? 0);
                   }, 0);
+
+                  const isClassFullyBilled = group.students.length > 0 && unbilled.length === 0;
 
                   return (
                     <div
@@ -536,10 +952,20 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
                               {group.shift || 'General Batch'}
                             </p>
                           </div>
-                          <div className={`px-3.5 py-1.5 rounded-full text-xs font-bold ${
-                            unbilledCount > 0 ? 'bg-amber-50 text-amber-700 border border-amber-200' : unpaidCount > 0 ? 'bg-rose-50 text-rose-600 border border-rose-200' : 'bg-emerald-50 text-[#006c4d] border border-emerald-200'
-                          }`}>
-                            {unbilledCount > 0 ? `${unbilledCount} Not Billed` : unpaidCount > 0 ? `${unpaidCount} Due` : 'All Paid ✓'}
+                          <div
+                            className={`px-3.5 py-1.5 rounded-full text-xs font-bold ${
+                              unbilled.length > 0
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : unpaidCount > 0
+                                  ? 'bg-rose-50 text-rose-600 border border-rose-200'
+                                  : 'bg-emerald-50 text-[#006c4d] border border-emerald-200'
+                            }`}
+                          >
+                            {unbilled.length > 0
+                              ? `${unbilled.length} Not Billed`
+                              : unpaidCount > 0
+                                ? `${unpaidCount} Due`
+                                : 'All Paid ✓'}
                           </div>
                         </div>
 
@@ -558,10 +984,10 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
                       <div className="grid grid-cols-2 gap-3 pt-3">
                         <button
                           onClick={() => handleGenerateBatchFees(group)}
-                          disabled={actionLoading}
-                          className="py-3 px-3 bg-[#004b30] hover:bg-[#003823] text-white rounded-2xl text-xs font-bold transition-all shadow-sm cursor-pointer text-center disabled:opacity-50"
+                          disabled={actionLoading || isClassFullyBilled || billable.length === 0}
+                          className="py-3 px-3 bg-[#004b30] hover:bg-[#003823] text-white rounded-2xl text-xs font-bold transition-all shadow-sm cursor-pointer text-center disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          Generate Fee
+                          {isClassFullyBilled ? 'Billed ✓' : 'Generate Fee'}
                         </button>
                         <button
                           onClick={() => {
@@ -582,20 +1008,26 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
 
           {viewMode === 'detailing' && activeClassGroup && (
             <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-sm w-full space-y-6">
-              
               <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-6 border-b border-slate-100 gap-4">
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900">Fee Ledger: {activeClassGroup.name} ({month})</h2>
-                  <p className="text-sm text-slate-500 mt-0.5">Generate monthly fees, dispatch WhatsApp vouchers, and manage payments</p>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    Fee Ledger: {activeClassGroup.name} ({month})
+                  </h2>
+                  <p className="text-sm text-slate-500 mt-0.5">
+                    Generate monthly fees, send WhatsApp vouchers, and manage payments
+                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     onClick={() => handleGenerateBatchFees(activeClassGroup)}
-                    disabled={actionLoading}
-                    className="px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs transition-all cursor-pointer shadow-sm"
+                    disabled={actionLoading || getBillablePlan(activeClassGroup.students).billable.length === 0}
+                    className="px-4 py-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl font-bold text-xs transition-all cursor-pointer shadow-sm"
                   >
-                    Generate Batch Fee
+                    {getBillablePlan(activeClassGroup.students).unbilled.length === 0 &&
+                    activeClassGroup.students.length > 0
+                      ? 'All Billed ✓'
+                      : 'Generate Batch Fee'}
                   </button>
 
                   <button
@@ -616,9 +1048,16 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
                     const feeRow = fees[student.id];
                     const isBilled = !!feeRow;
                     const isPaid = feeRow?.status === 'paid';
+                    const feeVal = feeRow?.amount ?? student.fee_amount;
+                    const feeSet = hasValidFeeAmount(feeVal);
+                    const waPhone = toWaPhone(student.parent_phone);
+                    const canSendWa = isBilled && !!waPhone;
 
                     return (
-                      <div key={student.id} className="flex flex-col sm:flex-row sm:items-center justify-between py-4 gap-4">
+                      <div
+                        key={student.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between py-4 gap-4"
+                      >
                         <div className="flex items-center gap-4">
                           <div className="w-11 h-11 rounded-full bg-emerald-100 text-[#006c4d] flex items-center justify-center font-bold text-sm shrink-0">
                             {student.full_name ? student.full_name[0].toUpperCase() : 'ST'}
@@ -627,6 +1066,7 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
                             <p className="text-base font-bold text-slate-900">{student.full_name}</p>
                             <p className="text-xs text-slate-400 mt-0.5">
                               Roll #: {student.roll_number || 'N/A'} &middot; Phone: {student.parent_phone || 'N/A'}
+                              {feeRow?.reminder_count > 0 ? ` · Reminded (${feeRow.reminder_count}x)` : ''}
                             </p>
                           </div>
                         </div>
@@ -634,9 +1074,9 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
                         <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
                           <div className="text-right mr-2 hidden md:block">
                             <p className="text-xs font-bold text-slate-700">
-                              PKR {Number(feeRow?.amount ?? student.fee_amount ?? 5000).toLocaleString()}
+                              {feeSet ? `PKR ${Number(feeVal).toLocaleString()}` : 'Set fee first'}
                             </p>
-                            <p className="text-[10px] text-slate-400">Monthly Due</p>
+                            <p className="text-[10px] text-slate-400">Monthly Fee</p>
                           </div>
 
                           <div className="flex items-center gap-2">
@@ -651,11 +1091,20 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
 
                             <button
                               onClick={() => handleSendWhatsApp(student)}
-                              title="Send WhatsApp Reminder"
-                              className="p-2.5 rounded-xl border border-emerald-200 text-[#006c4d] bg-emerald-50 hover:bg-emerald-100 transition-all cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+                              disabled={!canSendWa}
+                              title={
+                                !isBilled
+                                  ? 'Generate fee bill first'
+                                  : !waPhone
+                                    ? 'Valid parent phone required'
+                                    : 'Send WhatsApp Reminder'
+                              }
+                              className="p-2.5 rounded-xl border border-emerald-200 text-[#006c4d] bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
                             >
                               <IconWhatsApp width={16} height={16} />
-                              <span className="hidden md:inline">WhatsApp</span>
+                              <span className="hidden md:inline">
+                                {feeRow?.reminder_count > 0 ? 'Reminded' : 'WhatsApp'}
+                              </span>
                             </button>
 
                             {isBilled ? (
@@ -669,19 +1118,35 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
                               >
                                 {isPaid ? 'Paid ✓' : 'Due — Mark Paid'}
                               </button>
+                            ) : !feeSet ? (
+                              <span className="px-3.5 py-2.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-xl text-xs font-bold">
+                                Set fee first
+                              </span>
                             ) : (
                               <button
                                 onClick={async () => {
-                                  await supabase.from('fees').insert({
-                                    academy_id: activeId,
-                                    student_id: student.id,
-                                    fee_month: month,
-                                    amount: student.fee_amount ?? 5000,
-                                    status: 'due',
-                                  });
-                                  loadData();
+                                  setActionLoading(true);
+                                  setError('');
+                                  const { error: insErr } = await supabase.from('fees').upsert(
+                                    {
+                                      academy_id: activeId,
+                                      institute_id: activeId,
+                                      student_id: student.id,
+                                      fee_month: month,
+                                      amount: Number(student.fee_amount),
+                                      status: 'due',
+                                    },
+                                    { onConflict: 'student_id,fee_month', ignoreDuplicates: true }
+                                  );
+                                  setActionLoading(false);
+                                  if (insErr) {
+                                    setError(insErr.message);
+                                    return;
+                                  }
+                                  await loadData();
                                   router.refresh();
                                 }}
+                                disabled={actionLoading}
                                 className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
                               >
                                 Not Billed — Bill Now
@@ -696,7 +1161,159 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
               </div>
             </div>
           )}
+
+          {viewMode === 'followup' && (
+            <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-sm w-full space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-slate-100 gap-4">
+                <div>
+                  <h2 className="text-xl font-bold text-slate-900">
+                    Due Follow-Up List ({month})
+                  </h2>
+                  <p className="text-sm text-slate-500 mt-0.5">
+                    {dueFollowUpRows.length} unpaid student(s) matching filter
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                  <label className="text-xs font-bold text-slate-600 uppercase">Class:</label>
+                  <select
+                    value={followUpClassFilter}
+                    onChange={(e) => setFollowUpClassFilter(e.target.value)}
+                    className="text-xs font-semibold outline-none bg-transparent text-slate-800 cursor-pointer"
+                  >
+                    <option value="ALL">All Classes</option>
+                    {followUpClassOptions.map((clsName) => (
+                      <option key={clsName} value={clsName}>
+                        {clsName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-100 max-h-[65vh] overflow-y-auto pr-2">
+                {dueFollowUpRows.length === 0 ? (
+                  <p className="text-sm text-slate-400 py-12 text-center">
+                    No unpaid due students for {month} under this filter.
+                  </p>
+                ) : (
+                  dueFollowUpRows.map(({ student, fee }) => {
+                    const waPhone = toWaPhone(student.parent_phone);
+                    const amount = Number(fee.amount ?? student.fee_amount ?? 0);
+                    const count = Number(fee.reminder_count || 0);
+
+                    return (
+                      <div
+                        key={fee.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between py-4 gap-4"
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-base font-bold text-slate-900">{student.full_name}</span>
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                              {student.class_name || 'General / Unassigned'}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-50 text-rose-600">
+                              PKR {amount.toLocaleString()}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Phone: {student.parent_phone || 'Missing'} &middot; Last Reminded:{' '}
+                            {formatShortDate(fee.last_reminded_at)} ({count}x)
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => handleSendWhatsApp(student)}
+                            disabled={!waPhone}
+                            title={!waPhone ? 'Valid parent phone required' : 'Send WhatsApp Reminder'}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-emerald-200 text-[#006c4d] bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold cursor-pointer"
+                          >
+                            <IconWhatsApp width={15} height={15} />
+                            {count > 0 ? 'Reminded' : 'Remind'}
+                          </button>
+
+                          <button
+                            onClick={() => toggleFeeStatus(student)}
+                            className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                          >
+                            Mark Paid ✓
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
         </>
+      )}
+
+      {announcementModal && (
+        <div className="fixed inset-0 bg-black/45 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-xl w-full p-6 sm:p-7 space-y-5">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-xl font-bold text-slate-900">
+                  Fees created for {announcementModal.createdCount} student(s). Send the announcement?
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Scope: {announcementModal.className} ({month}) &middot; Parents must also have saved the school number to receive broadcasts.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAnnouncementModal(null)}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
+              >
+                Skip
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 uppercase mb-1.5">
+                Announcement Message
+              </label>
+              <textarea
+                rows={6}
+                value={announcementModal.message}
+                onChange={(e) =>
+                  setAnnouncementModal((prev) => (prev ? { ...prev, message: e.target.value } : null))
+                }
+                className="w-full rounded-2xl border border-slate-200 p-3.5 text-xs text-slate-800 leading-relaxed focus:outline-none focus:border-[#004b30]"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={handleDownloadClassVcf}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Download Contacts (.vcf)
+              </button>
+
+              <button
+                type="button"
+                onClick={handleAnnouncementCopyMessage}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                {announcementModal.copied ? 'Copied ✓' : 'Copy Message'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleAnnouncementOpenWhatsApp}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#004b30] hover:bg-[#003823] text-white text-xs font-bold cursor-pointer"
+              >
+                <IconWhatsApp width={15} height={15} />
+                Open WhatsApp
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
