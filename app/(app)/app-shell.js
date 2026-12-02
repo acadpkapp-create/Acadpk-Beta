@@ -130,6 +130,7 @@ export default function AppShell({
   const allNavItems = [
     {
       name: 'Dashboard',
+      mobileLabel: 'Home',
       href: '/dashboard',
       roles: ['owner'],
       icon: (
@@ -140,6 +141,7 @@ export default function AppShell({
     },
     {
       name: 'Students & Classes',
+      mobileLabel: 'Students',
       href: '/students',
       roles: ['owner', 'principal', 'vice principal'],
       icon: (
@@ -150,6 +152,7 @@ export default function AppShell({
     },
     {
       name: 'Fees',
+      mobileLabel: 'Fees',
       href: '/fees',
       roles: ['owner', 'principal', 'vice principal', 'accountant', 'administrator'],
       icon: (
@@ -160,6 +163,7 @@ export default function AppShell({
     },
     {
       name: 'Attendance',
+      mobileLabel: 'Attend.',
       href: '/attendance',
       roles: ['owner', 'principal', 'vice principal', 'teacher'],
       icon: (
@@ -170,6 +174,7 @@ export default function AppShell({
     },
     {
       name: 'Staff',
+      mobileLabel: 'Staff',
       href: '/staff',
       roles: ['owner'],
       icon: (
@@ -180,6 +185,7 @@ export default function AppShell({
     },
     {
       name: 'Expenses',
+      mobileLabel: 'Expenses',
       href: '/expenses',
       roles: ['owner', 'accountant', 'administrator'],
       icon: (
@@ -190,6 +196,7 @@ export default function AppShell({
     },
     {
       name: 'Analytics',
+      mobileLabel: 'Analytics',
       href: '/analytics',
       roles: ['owner'],
       icon: (
@@ -199,7 +206,19 @@ export default function AppShell({
       ),
     },
     {
+      name: 'Plans & Pricing',
+      mobileLabel: 'Plans',
+      href: '/plans',
+      roles: ['owner'],
+      icon: (
+        <svg className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 14.25l6-6m4.5-3.493V21.75l-3.75-1.5-3.75 1.5-3.75-1.5-3.75 1.5V4.757c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0c1.1.128 1.907 1.077 1.907 2.185zM9.75 9h.008v.008H9.75V9zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm4.125 4.5h.008v.008h-.008V13.5zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+        </svg>
+      ),
+    },
+    {
       name: 'Settings',
+      mobileLabel: 'Settings',
       href: '/settings',
       roles: ['owner'],
       icon: (
@@ -214,11 +233,13 @@ export default function AppShell({
   // Dynamically filter sidebar items based on the active user role
   const navItems = allNavItems.filter(item => item.roles.includes(role));
 
-  // Dynamically filter mobile bottom bar items based on allowed roles
-  const bottomNavItems = allNavItems.filter(item => 
-    ['/dashboard', '/students', '/fees', '/expenses', '/analytics', '/attendance'].includes(item.href) && 
-    item.roles.includes(role)
-  );
+  // Dynamically filter mobile bottom bar items based on allowed roles (capped to 5 to prevent overlap)
+  const bottomNavItems = allNavItems
+    .filter(item =>
+      ['/dashboard', '/students', '/fees', '/attendance', '/plans'].includes(item.href) &&
+      item.roles.includes(role)
+    )
+    .slice(0, 5);
 
   return (
     <div className="min-h-screen flex bg-[#f7f9fb] text-slate-900 font-sans antialiased pb-16 lg:pb-0">
@@ -547,21 +568,23 @@ export default function AppShell({
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200/80 px-2 py-2 flex items-center justify-around shadow-lg">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200/80 px-1.5 py-2 grid grid-cols-5 items-center shadow-lg">
         {bottomNavItems.map((item) => {
           const isActive = pathname === item.href;
           return (
             <Link
               key={item.name}
               href={item.href}
-              className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all ${
+              className={`flex flex-col items-center justify-center py-1 px-1 min-w-0 rounded-xl transition-all ${
                 isActive ? 'text-[#006c4d] font-bold' : 'text-slate-400 hover:text-slate-700'
               }`}
             >
               <span className={isActive ? 'text-[#006c4d]' : 'text-slate-400'}>
                 {item.icon}
               </span>
-              <span className="text-[10px] mt-1 font-medium tracking-tight">{item.name}</span>
+              <span className="text-[10px] mt-1 font-medium tracking-tight truncate max-w-full">
+                {item.mobileLabel || item.name}
+              </span>
             </Link>
           );
         })}

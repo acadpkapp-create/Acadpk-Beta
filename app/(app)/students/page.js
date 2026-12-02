@@ -13,11 +13,13 @@ export default async function StudentsPage() {
     redirect('/login');
   }
 
-  // Fetch or resolve the institute for the logged-in user
+  // Fetch or resolve the primary institute for the logged-in user deterministically
   let { data: instData } = await supabase
     .from('institutes')
     .select('id, name, type')
     .eq('user_id', user.id)
+    .order('created_at', { ascending: true })
+    .limit(1)
     .maybeSingle();
 
   // Fallback auto-creation if not initialized yet
@@ -31,9 +33,9 @@ export default async function StudentsPage() {
   }
 
   return (
-    <StudentsClient 
-      instituteId={instData?.id} 
-      instituteName={instData?.name || 'AcadPK Portal'} 
+    <StudentsClient
+      instituteId={instData?.id}
+      instituteName={instData?.name || 'AcadPK Portal'}
     />
   );
 }

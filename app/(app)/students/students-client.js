@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@/lib/supabase-client';
+import StudentImportModal from '../../_components/student-import-modal';
 
 const PAGE_SIZE = 10;
 
@@ -209,6 +210,9 @@ export default function StudentsClient({ instituteId, instituteName }) {
   const [exportFormat, setExportFormat] = useState('csv');
   const [exporting, setExporting] = useState(false);
 
+  // Import Modal State
+  const [importModalOpen, setImportModalOpen] = useState(false);
+
   const [search, setSearch] = useState('');
   const [selectedClass, setSelectedClass] = useState(null);
   const [statusFilter, setStatusFilter] = useState(null);
@@ -362,7 +366,7 @@ export default function StudentsClient({ instituteId, instituteName }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    
+
     if (!form.full_name || !form.full_name.trim()) {
       alert('Please enter a valid student full name.');
       return;
@@ -671,7 +675,7 @@ export default function StudentsClient({ instituteId, instituteName }) {
       printWindow.document.close();
     } else {
       const headers = ['Roll #,Full Name,Class Name,Guardian Name,Contact Phone,Residential Address,Monthly Fee,Fee Status\n'];
-      const rows = formattedData.map(s => 
+      const rows = formattedData.map(s =>
         `"${s.roll_number || 'N/A'}","${s.full_name}","${s.class_name || 'General'}","${s.guardian_name || 'N/A'}","${s.parent_phone || 'N/A'}","${s.address || s.residential_address || 'N/A'}","${s.resolved_fee}","${s.resolved_status}"`
       );
 
@@ -781,6 +785,12 @@ export default function StudentsClient({ instituteId, instituteName }) {
           </p>
         </div>
         <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => setImportModalOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-200 hover:border-[#006c4d] text-slate-700 hover:text-[#006c4d] font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-2xs"
+          >
+            Import CSV
+          </button>
           <button
             onClick={() => setExportModalOpen(true)}
             className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-200 hover:border-[#006c4d] text-slate-700 hover:text-[#006c4d] font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-2xs"
@@ -1074,9 +1084,16 @@ export default function StudentsClient({ instituteId, instituteName }) {
               >
                 <IconArrowLeft width={18} height={18} />
               </button>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                {mode === 'search' ? 'Search Results' : statusFilter ? `${statusFilter} Students` : 'Class Directory'}
-              </h2>
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                  {mode === 'search' ? 'Search Results' : statusFilter ? `${statusFilter} Students` : 'Class Directory'}
+                </h2>
+                {!loading && (
+                  <p className="text-xs text-slate-400">
+                    {currentList.length} {currentList.length === 1 ? 'student' : 'students'}
+                  </p>
+                )}
+              </div>
             </div>
             <button
               onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
@@ -1091,40 +1108,86 @@ export default function StudentsClient({ instituteId, instituteName }) {
           ) : currentList.length === 0 ? (
             <p className="text-xs text-slate-400 p-8 text-center">No students found.</p>
           ) : (
-            <div className="divide-y divide-slate-100 pb-20 sm:pb-0">
-              {paginated.map((s) => (
-                <div
-                  key={s.id}
-                  onClick={() => openView(s)}
-                  className="flex items-center justify-between p-4 hover:bg-slate-50/80 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-full bg-emerald-100 text-[#006c4d] flex items-center justify-center font-bold text-xs shrink-0">
-                      {initials(s.full_name)}
+            <>
+              <div className="divide-y divide-slate-100">
+                {paginated.map((s) => (
+                  <div
+                    key={s.id}
+                    onClick={() => openView(s)}
+                    className="flex items-center justify-between p-4 hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-emerald-100 text-[#006c4d] flex items-center justify-center font-bold text-xs shrink-0">
+                        {initials(s.full_name)}
+                      </div>
+                      <div className="truncate">
+                        <p className="text-sm font-semibold text-slate-800 truncate">{s.full_name}</p>
+                        <p className="text-xs text-slate-400 truncate">
+                          {s.roll_number ? `${s.roll_number} · ` : ''}Class: {s.class_name || 'General'}
+                        </p>
+                      </div>
                     </div>
-                    <div className="truncate">
-                      <p className="text-sm font-semibold text-slate-800 truncate">{s.full_name}</p>
-                      <p className="text-xs text-slate-400 truncate">
-                        {s.roll_number ? `${s.roll_number} · ` : ''}Class: {s.class_name || 'General'}
-                      </p>
-                    </div>
-                  </div>
 
-                  <div className="flex items-center gap-4">
-                    <span className="text-xs text-slate-500 font-medium hidden sm:block">
-                      Rs. {s.fee_amount ?? 0}
-                    </span>
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-semibold ${STATUS_STYLES[s.fee_status || 'Paid']}`}>
-                      {s.fee_status || 'Paid'}
-                    </span>
-                    <IconChevronRight width={16} height={16} className="text-slate-300" />
+                    <div className="flex items-center gap-4">
+                      <span className="text-xs text-slate-500 font-medium hidden sm:block">
+                        Rs. {s.fee_amount ?? 0}
+                      </span>
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-semibold ${STATUS_STYLES[s.fee_status || 'Paid']}`}>
+                        {s.fee_status || 'Paid'}
+                      </span>
+                      <IconChevronRight width={16} height={16} className="text-slate-300" />
+                    </div>
                   </div>
+                ))}
+              </div>
+
+              {/* Pagination Controls */}
+              <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50 pb-20 sm:pb-4">
+                <p className="text-xs text-slate-500">
+                  Showing{' '}
+                  <span className="font-semibold text-slate-800">
+                    {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, currentList.length)}
+                  </span>{' '}
+                  of <span className="font-semibold text-slate-800">{currentList.length}</span> students
+                </p>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    Previous
+                  </button>
+
+                  <span className="text-xs font-semibold text-slate-600 px-2">
+                    Page {currentPage} of {totalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    Next
+                  </button>
                 </div>
-              ))}
-            </div>
+              </div>
+            </>
           )}
         </div>
       )}
+
+      {/* CSV Import Modal */}
+      <StudentImportModal
+        isOpen={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        instituteId={instituteId}
+        existingClasses={classes}
+        onImported={loadData}
+      />
 
       {/* Transfer / Promote Modal */}
       {transferModalOpen && (
@@ -1133,7 +1196,7 @@ export default function StudentsClient({ instituteId, instituteName }) {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-5">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">Transfer / Promote Class</h3>
-                <p className="text-xs text-slate-400">Move all students from "{transferSourceClass}" to another batch</p>
+                <p className="text-xs text-slate-400">Move all students from &ldquo;{transferSourceClass}&rdquo; to another batch</p>
               </div>
               <button
                 type="button"
@@ -1380,7 +1443,7 @@ export default function StudentsClient({ instituteId, instituteName }) {
               {(drawerMode === 'add' || drawerMode === 'edit') && (
                 <form onSubmit={handleSubmit} className="space-y-4 pb-8">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">1. Student's Full Name *</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">1. Student&apos;s Full Name *</label>
                     <input
                       type="text"
                       required
@@ -1415,7 +1478,7 @@ export default function StudentsClient({ instituteId, instituteName }) {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">3. Father's / Guardian Full Name *</label>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">3. Father&apos;s / Guardian Full Name *</label>
                       <input
                         type="text"
                         required

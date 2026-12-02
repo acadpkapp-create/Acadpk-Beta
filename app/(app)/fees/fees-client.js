@@ -180,14 +180,16 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
 
   const supabase = createClient();
 
-  async function loadData() {
+  // silent: refresh data without swapping the page for the 'Loading...' screen
+  // keepError: don't wipe an error message that is currently being shown
+  async function loadData({ silent = false, keepError = false } = {}) {
     if (!activeId) {
       setLoading(false);
       return;
     }
 
-    setLoading(true);
-    setError('');
+    if (!silent) setLoading(true);
+    if (!keepError) setError('');
 
     try {
       const [classRes, studentRes, feeRes, instRes] = await Promise.all([
@@ -213,7 +215,7 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     } catch (err) {
       setError(err.message || 'Failed to load fee management data.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }
 
@@ -434,7 +436,7 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     }
     setNotice(msgParts.join(' '));
 
-    await loadData();
+    await loadData({ silent: true });
     router.refresh();
 
     if (createdCount > 0) {
@@ -504,7 +506,7 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
     }
     setNotice(msgParts.join(' '));
 
-    await loadData();
+    await loadData({ silent: true });
     router.refresh();
 
     if (createdCount > 0) {
@@ -519,28 +521,42 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
 
   async function toggleFeeStatus(student) {
     const existingFee = fees[student.id];
-    if (!existingFee) return;
+    if (!existingFee?.id || actionLoading) return;
 
     const newStatus = existingFee.status === 'paid' ? 'due' : 'paid';
     const newPaidAt = newStatus === 'paid' ? new Date().toISOString() : null;
 
+    setError('');
+    setNotice('');
+
+    // show the change instantly
     setFees((prev) => ({
       ...prev,
       [student.id]: { ...existingFee, status: newStatus, paid_at: newPaidAt },
     }));
 
-    const { error: updErr } = await supabase
+    const { data: updatedRows, error: updErr } = await supabase
       .from('fees')
       .update({ status: newStatus, paid_at: newPaidAt })
-      .eq('id', existingFee.id);
+      .eq('id', existingFee.id)
+      .select('id, status, paid_at');
 
-    if (updErr) {
-      setError(updErr.message);
-      await loadData();
+    if (updErr || !Array.isArray(updatedRows) || updatedRows.length === 0) {
+      console.error('toggleFeeStatus failed', { updErr, updatedRows, feeId: existingFee.id });
+      // put the old value back and KEEP the message visible (no reload here,
+      // because a reload would hide the message and flash the whole page)
+      setFees((prev) => ({ ...prev, [student.id]: existingFee }));
+      setError(
+        updErr
+          ? `Could not update fee: ${updErr.message}`
+          : 'Could not update fee: the database changed 0 rows. This usually means a Row Level Security policy on the fees table does not allow UPDATE for this user.'
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' }); // the red message sits at the top of the page
       return;
     }
 
-    router.refresh();
+    // success: quietly sync with the database (no loading screen)
+    await loadData({ silent: true });
   }
 
   async function handleMarkAllPaid(group) {
@@ -603,7 +619,7 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
       }
 
       setNotice(`Marked ${totalCount} student(s) in ${group.name} as Paid for ${month}.`);
-      await loadData();
+      await loadData({ silent: true });
       router.refresh();
     } catch (err) {
       setError(err.message || 'Failed to mark students paid.');
@@ -792,12 +808,18 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
       [student.id]: { ...feeRow, last_reminded_at: nowIso, reminder_count: nextCount },
     }));
 
-    await supabase
+    // open WhatsApp first, while we are still inside the tap (some mobile
+    // browsers block pop-ups that open after an await)
+    window.open(`https://wa.me/${waPhone}?text=${message}`, '_blank');
+
+    const { error: remindErr } = await supabase
       .from('fees')
       .update({ last_reminded_at: nowIso, reminder_count: nextCount })
       .eq('id', feeRow.id);
 
-    window.open(`https://wa.me/${waPhone}?text=${message}`, '_blank');
+    if (remindErr) {
+      setError(`WhatsApp opened, but saving the reminder failed: ${remindErr.message}`);
+    }
   }
 
   const dueFollowUpRows = useMemo(() => {
@@ -1143,7 +1165,7 @@ export default function FeesClient({ academyId, academyName, instituteId, instit
                                     setError(insErr.message);
                                     return;
                                   }
-                                  await loadData();
+                                  await loadData({ silent: true });
                                   router.refresh();
                                 }}
                                 disabled={actionLoading}

@@ -292,7 +292,27 @@ export default function DashboardClient({ displayName, role, stats, recentAdmiss
     setIsSubmitting(false);
 
     if (error) {
-      alert(`Could not save student: ${error.message}`);
+      const errCode = error.code || '';
+      const errMsg = error.message || '';
+      const isPlanOrWriteBlock =
+        /limit|quota|cap|starter|40|read-only|readonly|subscription|permission|policy/i.test(
+          `${errCode} ${errMsg}`
+        );
+
+      if (isPlanOrWriteBlock) {
+        alert(
+          'Student limit reached or account is currently restricted. Visit Plans & Pricing to upgrade your plan or renew access.'
+        );
+        return;
+      }
+
+      console.warn('Student Save Error:', {
+        code: errCode,
+        message: errMsg,
+        details: error.details,
+        hint: error.hint,
+      });
+      alert(`Could not save student: ${errMsg || 'Unable to save student right now.'}`);
       return;
     }
 

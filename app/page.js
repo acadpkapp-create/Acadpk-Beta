@@ -58,35 +58,47 @@ const FEATURES = [
 
 const PLANS = [
   {
-    name: 'Free',
-    price: 'PKR 0',
-    period: '',
-    desc: 'A real trial, not a countdown.',
-    features: ['Up to 15 students', '1 tutor', 'Attendance & fee tracker'],
-    cta: 'Start free',
+    name: 'Starter',
+    price: 'PKR 499',
+    period: '/mo · PKR 4,990/yr',
+    desc: '14-day full-feature trial, then core management for small academies.',
+    features: [
+      'Up to 40 students',
+      '2 staff accounts',
+      'Logo & tagline on vouchers (no stamp)',
+      '2 payment channels on vouchers',
+      'WhatsApp Due Follow-Up queue',
+    ],
+    cta: 'Start 14-day trial',
     popular: false,
   },
   {
     name: 'Growth',
-    price: 'PKR 600–700',
-    period: '/mo',
-    desc: 'Everything a growing academy needs.',
+    price: 'PKR 799',
+    period: '/mo · PKR 7,990/yr',
+    desc: 'Everything a growing academy needs with full branding and exports.',
     features: [
-      'Unlimited students',
-      'Multiple Tutors',
-      'WhatsApp fee reminders',
-      'Parent portal',
-      '+ Quran/IELTS module (add-on)',
+      'Up to 150 students',
+      '5 staff accounts',
+      'Full voucher branding (logo, stamp, tagline)',
+      'All 5 payment channels & .vcf / announcements',
+      'Quran/IELTS module (+PKR 175/mo add-on)',
     ],
     cta: 'Get Growth',
     popular: true,
   },
   {
     name: 'Institute',
-    price: 'PKR 1,500–2,000',
-    period: '/mo',
-    desc: 'For multi-tutor academies and branches.',
-    features: ['Everything in Growth', 'Multiple staff/tutors', 'Both modules included', 'Priority support'],
+    price: 'PKR 1,799',
+    period: '/mo · PKR 17,990/yr',
+    desc: 'For larger institutes needing higher capacity and specialized modules.',
+    features: [
+      'Up to 500 students',
+      'Unlimited staff accounts',
+      'Full voucher branding & all 5 payment channels',
+      'Quran/IELTS module included',
+      'Priority WhatsApp support',
+    ],
     cta: 'Talk to us',
     popular: false,
   },
@@ -94,28 +106,29 @@ const PLANS = [
 
 const COMPARISON_FEATURES = [
   {
-    category: 'Core Management',
+    category: 'Capacity & Team',
     items: [
-      { name: 'Student Capacity', free: 'Up to 15', growth: 'Unlimited', institute: 'Unlimited' },
-      { name: 'Teacher / Staff Accounts', free: '1 Tutor', growth: 'Multiple Tutors', institute: 'Multiple Staff / Tutors' },
-      { name: 'Attendance Tracking', free: true, growth: true, institute: true },
-      { name: 'Fee & Payment Ledger', free: true, growth: true, institute: true },
+      { name: 'Student Capacity', starter: 'Up to 40', growth: 'Up to 150', institute: 'Up to 500' },
+      { name: 'Staff Accounts', starter: '2', growth: '5', institute: 'Unlimited' },
+      { name: 'Annual Billing (Pay 10, Get 12)', starter: 'PKR 4,990/yr', growth: 'PKR 7,990/yr', institute: 'PKR 17,990/yr' },
+      { name: 'Student/Staff Records, Classes & Attendance', starter: true, growth: true, institute: true },
     ],
   },
   {
-    category: 'Communication & Portals',
+    category: 'Billing & WhatsApp',
     items: [
-      { name: 'WhatsApp Fee Reminders', free: false, growth: true, institute: true },
-      { name: 'Parent Access Portal', free: false, growth: true, institute: true },
-      { name: 'Customized Fee Slips', free: false, growth: true, institute: true },
+      { name: 'Batch Fee Billing & Paid/Due Tracking', starter: true, growth: true, institute: true },
+      { name: 'Voucher Branding', starter: 'Logo & tagline (no stamp)', growth: 'Logo, stamp & tagline', institute: 'Full branding' },
+      { name: 'Payment Channels on Vouchers', starter: '2 channels', growth: 'All 5 channels', institute: 'All 5 channels' },
+      { name: 'WhatsApp Due Follow-Up Queue', starter: true, growth: true, institute: true },
+      { name: 'Class Announcements & .vcf Export', starter: false, growth: true, institute: true },
     ],
   },
   {
-    category: 'Specialized Modules',
+    category: 'Specialized Modules & Support',
     items: [
-      { name: 'Quran / IELTS Module', free: false, growth: 'Paid Add-on', institute: 'Included' },
-      { name: 'Multi-Branch Support', free: false, growth: false, institute: true },
-      { name: 'Dedicated Support', free: 'Standard', growth: 'Standard', institute: 'Priority 24/7' },
+      { name: 'Quran / IELTS Module', starter: false, growth: '+PKR 175/mo add-on', institute: 'Included' },
+      { name: 'Support Channel', starter: 'Email', growth: 'WhatsApp', institute: 'Priority WhatsApp' },
     ],
   },
 ];
@@ -477,7 +490,7 @@ export default function Home() {
               <thead>
                 <tr className="border-b border-slate-200 text-slate-900 text-xs sm:text-sm font-bold">
                   <th className="py-4 px-4 w-2/5">Features</th>
-                  <th className="py-4 px-4 text-center w-1/5">Free</th>
+                  <th className="py-4 px-4 text-center w-1/5">Starter</th>
                   <th className="py-4 px-4 text-center w-1/5 text-[#004d3d]">Growth</th>
                   <th className="py-4 px-4 text-center w-1/5">Institute</th>
                 </tr>
@@ -497,8 +510,8 @@ export default function Home() {
         <tr key={item.name} className="hover:bg-slate-50/50 transition-colors">
           <td className="py-3.5 px-4 font-medium text-slate-800">{item.name}</td>
           <td className="py-3.5 px-4 text-center">
-            {typeof item.free === 'boolean' ? (
-              item.free ? (
+            {typeof item.starter === 'boolean' ? (
+              item.starter ? (
                 <svg className="w-5 h-5 text-emerald-600 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                   <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -506,7 +519,7 @@ export default function Home() {
                 <span className="text-slate-300">&mdash;</span>
               )
             ) : (
-              <span className="text-slate-600 font-medium">{item.free}</span>
+              <span className="text-slate-600 font-medium">{item.starter}</span>
             )}
           </td>
           <td className="py-3.5 px-4 text-center bg-emerald-50/30 font-medium">
