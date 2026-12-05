@@ -29,6 +29,7 @@ export default function DashboardPage() {
     totalStudents: 0,
     activeClasses: 0,
     totalStaff: 0,
+    totalStudentsFee: 0,
     monthRevenue: 0,
     feeRemaining: 0,
     collectionPercentage: 0,
@@ -104,6 +105,7 @@ export default function DashboardPage() {
       });
 
       const totalStudentsCount = studentsData.length;
+      let totalStudentsFee = 0;
       let monthRevenue = 0;
       let feeRemaining = 0;
       let paidCount = 0;
@@ -111,6 +113,7 @@ export default function DashboardPage() {
       studentsData.forEach((st) => {
         const f = feeMap[st.id];
         const effectiveAmount = Number(f?.amount ?? st.fee_amount ?? 5000);
+        totalStudentsFee += effectiveAmount;
 
         if (f) {
           if (f.status === 'paid') {
@@ -131,6 +134,7 @@ export default function DashboardPage() {
         totalStudents: totalStudentsCount,
         activeClasses: classesData.length,
         totalStaff: staffCount,
+        totalStudentsFee,
         monthRevenue,
         feeRemaining,
         collectionPercentage,
@@ -481,20 +485,20 @@ export default function DashboardPage() {
       </section>
 
       {/* Stat cards */}
-      <section className="grid grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-6">
-        <div onClick={() => router.push('/students')} className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
+      <section className="grid grid-cols-2 lg:grid-cols-[0.82fr_0.82fr_0.82fr_1.22fr_1.32fr] gap-4 sm:gap-6">
+        <div onClick={() => router.push('/students')} className="bg-white rounded-2xl p-5 sm:p-6 lg:px-4 border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
           <div>
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Total Students</p>
           </div>
           <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2">{loading ? '...' : stats.totalStudents.toLocaleString()}</p>
         </div>
-        <div onClick={() => router.push('/students')} className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
+        <div onClick={() => router.push('/students')} className="bg-white rounded-2xl p-5 sm:p-6 lg:px-4 border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
           <div>
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">{groupLabel}</p>
           </div>
           <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2">{loading ? '...' : stats.activeClasses}</p>
         </div>
-        <div onClick={() => router.push('/staff')} className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
+        <div onClick={() => router.push('/staff')} className="bg-white rounded-2xl p-5 sm:p-6 lg:px-4 border border-slate-200/80 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between">
           <div>
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Total Staff</p>
           </div>
@@ -504,27 +508,35 @@ export default function DashboardPage() {
           <div>
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Fee Collected (Month)</p>
           </div>
-          <p className="text-xl sm:text-2xl font-bold text-slate-900 truncate mt-2">{loading ? '...' : `Rs. ${stats.monthRevenue.toLocaleString()}`}</p>
+          <p className="text-xl sm:text-2xl font-bold text-slate-900 whitespace-nowrap mt-2">{loading ? '...' : `Rs. ${stats.monthRevenue.toLocaleString()}`}</p>
         </div>
         <div onClick={() => router.push('/fees?filter=due')} className="bg-white rounded-2xl p-5 sm:p-6 border border-rose-200 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between col-span-2 lg:col-span-1">
           <div>
             <p className="text-xs font-semibold text-rose-500 uppercase tracking-wider mb-1">Fee Remaining</p>
           </div>
-          <p className="text-xl sm:text-2xl font-bold text-rose-600 truncate mt-2">{loading ? '...' : `Rs. ${stats.feeRemaining.toLocaleString()}`}</p>
+          <p className="text-xl sm:text-2xl font-bold text-rose-600 whitespace-nowrap mt-2">{loading ? '...' : `Rs. ${stats.feeRemaining.toLocaleString()}`}</p>
         </div>
       </section>
 
       {/* OWNER SPOTLIGHT CARD WITH PARAGRAPH STATEMENT */}
-      <section className="bg-[#004b30] text-white rounded-3xl p-6 sm:p-8 shadow-sm space-y-3">
-        <div className="inline-block px-3 py-1 rounded-full bg-[#003823] text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
-          Owner Spotlight
+      <section
+        className="relative overflow-hidden text-white rounded-3xl p-6 sm:p-8 shadow-sm border border-[#0b5c3d]"
+        style={{
+          background:
+            'radial-gradient(circle at 22% 18%, rgba(255, 255, 255, 0.08) 0%, rgba(16, 118, 76, 0.22) 34%, rgba(5, 86, 53, 0) 68%), linear-gradient(125deg, #07633e 0%, #055535 52%, #023f26 100%)',
+        }}
+      >
+        <div className="relative z-10 space-y-3">
+          <div className="inline-block px-3 py-1 rounded-full bg-[#033b24]/90 text-emerald-300 text-[10px] font-bold uppercase tracking-wider border border-emerald-400/15">
+            Owner Spotlight
+          </div>
+          <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
+            {currentMonthStr()} Overview
+          </h3>
+          <p className="text-xs sm:text-sm text-emerald-100 max-w-3xl leading-relaxed">
+            Your institute recorded an active headcount of <strong className="text-white">{stats.totalStudents} students</strong> across <strong className="text-white">{stats.activeClasses} active batches</strong> during this period, supported by <strong className="text-white">{stats.totalStaff} staff members</strong>. Total student fee across all students is <strong className="text-white">PKR {stats.totalStudentsFee.toLocaleString()}</strong>, with a fee collection efficiency of <strong className="text-emerald-300">{stats.collectionPercentage}%</strong> and <strong className="text-rose-300">PKR {stats.feeRemaining.toLocaleString()}</strong> in pending dues remaining.
+          </p>
         </div>
-        <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
-          {currentMonthStr()} Overview
-        </h3>
-        <p className="text-xs sm:text-sm text-emerald-100 max-w-3xl leading-relaxed">
-          Your institute recorded an active headcount of <strong className="text-white">{stats.totalStudents} students</strong> across <strong className="text-white">{stats.activeClasses} active batches</strong> during this period, supported by <strong className="text-white">{stats.totalStaff} staff members</strong>. Current operations reflect a fee collection efficiency of <strong className="text-emerald-300">{stats.collectionPercentage}%</strong> with <strong className="text-rose-300">PKR {stats.feeRemaining.toLocaleString()}</strong> in pending dues remaining.
-        </p>
       </section>
 
       {/* COLLECTION RATE & RECENT ADMISSIONS SECTIONS */}

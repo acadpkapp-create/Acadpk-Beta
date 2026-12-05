@@ -1,17 +1,23 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase-client';
+import LegalSupportModal from '@/app/_components/legal-support-modal';
 
 function currentMonthStr() {
   return new Date().toISOString().slice(0, 7); // "2026-10"
 }
 
+function sanitizeSearchTerm(value) {
+  return value.replace(/[,()]/g, ' ').trim();
+}
+
 export default function AppShell({ 
   children, 
+  instituteId = '',
   academyName = 'AcadPK Portal', 
   instituteType = 'School / College', 
   userName = 'Administrator', 
@@ -20,11 +26,15 @@ export default function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const searchBoxRef = useRef(null);
 
+  const [resolvedInstituteId, setResolvedInstituteId] = useState(instituteId);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState('privacy');
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -35,46 +45,88 @@ export default function AppShell({
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
 
   useEffect(() => {
+    if (instituteId) {
+      setResolvedInstituteId(instituteId);
+    }
+  }, [instituteId]);
+
+  useEffect(() => {
+    let active = true;
+
     async function fetchNotifications() {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      let targetInstituteId = instituteId || resolvedInstituteId;
 
-      if (user) {
+      if (!targetInstituteId) {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !active) return;
+
         const { data: institute } = await supabase
           .from('institutes')
           .select('id')
           .eq('user_id', user.id)
+          .order('created_at', { ascending: true })
+          .limit(1)
           .maybeSingle();
 
-        if (institute) {
-          const alerts = [];
-          const activeMonth = currentMonthStr();
-
-          // Query real active month's fee dues from the fees ledger
-          const { count: unpaidCount } = await supabase
-            .from('fees')
-            .select('id', { count: 'exact', head: true })
-            .eq('fee_month', activeMonth)
-            .eq('status', 'due');
-
-          if (unpaidCount && unpaidCount > 0) {
-            alerts.push({
-              id: 'fee-warning',
-              title: 'Pending Fee Collections',
-              desc: `${unpaidCount} student${unpaidCount > 1 ? 's have' : ' has'} unpaid fee vouchers for ${activeMonth}.`,
-              time: 'Action Required',
-              unread: true,
-              link: '/fees',
-            });
-          }
-
-          setNotifications(alerts);
-          setUnreadCount(alerts.filter(a => a.unread).length);
-        }
+        if (!institute?.id || !active) return;
+        targetInstituteId = institute.id;
+        setResolvedInstituteId(institute.id);
       }
+
+      const alerts = [];
+      const activeMonth = currentMonthStr();
+
+      // Query real active month's fee dues from the fees ledger scoped to active institute
+      const { count: unpaidCount } = await supabase
+        .from('fees')
+        .select('id', { count: 'exact', head: true })
+        .eq('academy_id', targetInstituteId)
+        .eq('fee_month', activeMonth)
+        .eq('status', 'due');
+
+      if (!active) return;
+
+      if (unpaidCount && unpaidCount > 0) {
+        alerts.push({
+          id: 'fee-warning',
+          title: 'Pending Fee Collections',
+          desc: `${unpaidCount} student${unpaidCount > 1 ? 's have' : ' has'} unpaid fee vouchers for ${activeMonth}.`,
+          time: 'Action Required',
+          unread: true,
+          link: '/fees',
+        });
+      }
+
+      setNotifications(alerts);
+      setUnreadCount(alerts.filter(a => a.unread).length);
     }
 
     fetchNotifications();
+    return () => {
+      active = false;
+    };
+  }, [instituteId, resolvedInstituteId]);
+
+  useEffect(() => {
+    function handleOutsideClick(e) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setShowSearchDropdown(false);
+      }
+    }
+
+    function handleKeyDown(e) {
+      if (e.key === 'Escape') {
+        setShowSearchDropdown(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   async function handleSignOut() {
@@ -94,10 +146,25 @@ export default function AppShell({
     setUnreadCount(0);
   }
 
+  function openLegalTab(tab) {
+    setProfileMenuOpen(false);
+    setLegalModalTab(tab);
+    setLegalModalOpen(true);
+  }
+
   useEffect(() => {
-    if (!searchQuery.trim()) {
+    const cleaned = sanitizeSearchTerm(searchQuery);
+    if (!cleaned) {
       setSearchResults([]);
       setShowSearchDropdown(false);
+      setSearching(false);
+      return;
+    }
+
+    const activeInstituteId = instituteId || resolvedInstituteId;
+    if (!activeInstituteId) {
+      setSearchResults([]);
+      setSearching(false);
       return;
     }
 
@@ -106,18 +173,23 @@ export default function AppShell({
       setShowSearchDropdown(true);
       const supabase = createClient();
 
-      const { data: students } = await supabase
+      const { data: students, error } = await supabase
         .from('students')
         .select('id, full_name, class_name, roll_number')
-        .or(`full_name.ilike.%${searchQuery}%,roll_number.ilike.%${searchQuery}%`)
+        .eq('institute_id', activeInstituteId)
+        .or(`full_name.ilike.%${cleaned}%,roll_number.ilike.%${cleaned}%,class_name.ilike.%${cleaned}%`)
         .limit(4);
 
-      setSearchResults(students || []);
+      if (error) {
+        setSearchResults([]);
+      } else {
+        setSearchResults(students || []);
+      }
       setSearching(false);
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, instituteId, resolvedInstituteId]);
 
   const displayTitle = academyName !== 'AcadPK Portal' ? academyName : userName;
   const userInitial = displayTitle ? displayTitle[0].toUpperCase() : 'A';
@@ -358,7 +430,7 @@ export default function AppShell({
               </svg>
             </button>
 
-            <div className="relative flex-1">
+            <div ref={searchBoxRef} className="relative flex-1">
               <div className="flex items-center bg-[#eceef0] rounded-full px-4 py-2.5 w-full focus-within:ring-2 focus-within:ring-[#006c4d]/30 transition-all">
                 <svg className="w-5 h-5 text-slate-400 mr-2 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -366,10 +438,27 @@ export default function AppShell({
                 <input
                   type="text"
                   value={searchQuery}
+                  onFocus={() => {
+                    if (sanitizeSearchTerm(searchQuery)) setShowSearchDropdown(true);
+                  }}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search students, roll #, classes..."
                   className="bg-transparent border-none outline-none w-full text-sm text-slate-900 placeholder:text-slate-400"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSearchResults([]);
+                      setShowSearchDropdown(false);
+                    }}
+                    aria-label="Clear search"
+                    className="text-slate-400 hover:text-slate-700 text-xs font-bold ml-1 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                )}
               </div>
 
               {showSearchDropdown && (
@@ -377,11 +466,12 @@ export default function AppShell({
                   {searching ? (
                     <div className="p-3 text-xs text-slate-400 text-center">Searching...</div>
                   ) : searchResults.length === 0 ? (
-                    <div className="p-3 text-xs text-slate-400 text-center">No students found</div>
+                    <div className="p-3 text-xs text-slate-400 text-center">No students found in {academyName}</div>
                   ) : (
                     searchResults.map((st) => (
                       <button
                         key={st.id}
+                        type="button"
                         onClick={() => {
                           setShowSearchDropdown(false);
                           router.push('/students');
@@ -525,7 +615,7 @@ export default function AppShell({
                     className="fixed inset-0 z-40"
                     onClick={() => setProfileMenuOpen(false)}
                   />
-                  <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50 text-xs">
+                  <div className="fixed sm:absolute right-4 sm:right-0 top-20 sm:top-full mt-0 sm:mt-2 w-[calc(100vw-32px)] sm:w-64 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50 text-xs">
                     <div className="px-4 py-3 border-b border-slate-100">
                       <p className="font-bold text-slate-900 text-sm truncate">{academyName}</p>
                       <p className="text-slate-400 text-xs truncate mt-0.5">{userEmail || `${userRole} portal session`}</p>
@@ -542,6 +632,39 @@ export default function AppShell({
                         </svg>
                         <span>Profile Settings</span>
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => openLegalTab('contact')}
+                        className="w-full flex items-center gap-3 px-4 py-2.5 text-slate-700 hover:bg-slate-50 font-medium transition-colors cursor-pointer text-left"
+                      >
+                        <svg className="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                        </svg>
+                        <span>Contact & Support</span>
+                      </button>
+                    </div>
+
+                    <div className="py-1 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => openLegalTab('privacy')}
+                        className="w-full flex items-center gap-3 px-4 py-2 text-slate-600 hover:bg-slate-50 font-medium transition-colors cursor-pointer text-left"
+                      >
+                        <svg className="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                        </svg>
+                        <span>Privacy Policy</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openLegalTab('terms')}
+                        className="w-full flex items-center gap-3 px-4 py-2 text-slate-600 hover:bg-slate-50 font-medium transition-colors cursor-pointer text-left"
+                      >
+                        <svg className="w-4 h-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <span>Terms of Service</span>
+                      </button>
                     </div>
 
                     <div className="pt-1 border-t border-slate-100">
@@ -566,6 +689,14 @@ export default function AppShell({
           {children}
         </main>
       </div>
+
+      <LegalSupportModal
+        isOpen={legalModalOpen}
+        initialTab={legalModalTab}
+        onClose={() => setLegalModalOpen(false)}
+        academyName={academyName}
+        userEmail={userEmail}
+      />
 
       {/* Mobile Bottom Navigation Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200/80 px-1.5 py-2 grid grid-cols-5 items-center shadow-lg">

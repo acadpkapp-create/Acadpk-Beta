@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase-client';
+import OwnerSafetyCheckbox from '@/app/_components/owner-safety-checkbox';
 
 export default function SignupPage() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [acceptedSafety, setAcceptedSafety] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -17,6 +19,12 @@ export default function SignupPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+
+    if (!acceptedSafety) {
+      setError('Please confirm institute authorization, student data consent, and accept the Terms and Privacy Policy to continue.');
+      return;
+    }
+
     setLoading(true);
 
     const supabase = createClient();
@@ -38,6 +46,13 @@ export default function SignupPage() {
   }
 
   async function handleGoogleSignIn() {
+    setError('');
+
+    if (!acceptedSafety) {
+      setError('Please check the owner confirmation and Terms/Privacy box above before continuing with Google.');
+      return;
+    }
+
     const supabase = createClient();
     await supabase.auth.signInWithOAuth({
       provider: 'google',
@@ -174,10 +189,18 @@ export default function SignupPage() {
               </div>
             </div>
 
+            <OwnerSafetyCheckbox
+              checked={acceptedSafety}
+              onChange={(val) => {
+                setAcceptedSafety(val);
+                if (val && error) setError('');
+              }}
+            />
+
             <button
               type="submit"
-              disabled={loading}
-              className="w-full bg-[#005c45] hover:bg-[#004d3d] active:scale-[0.99] text-white font-semibold py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shadow-xs mt-2"
+              disabled={loading || !acceptedSafety}
+              className="w-full bg-[#005c45] hover:bg-[#004d3d] active:scale-[0.99] text-white font-semibold py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs mt-2"
             >
               <span>{loading ? 'Creating Account…' : 'Get Started'}</span>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -201,7 +224,8 @@ export default function SignupPage() {
           <button
             type="button"
             onClick={handleGoogleSignIn}
-            className="w-full bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+            disabled={!acceptedSafety}
+            className="w-full bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <svg width="18" height="18" viewBox="0 0 24 24">
               <path

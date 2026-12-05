@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase-client';
 
 const SAMPLE_HEADERS = [
@@ -156,12 +156,82 @@ export default function StudentImportModal({
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
 
-  const supabase = createClient();
+  const [quotaInfo, setQuotaInfo] = useState({
+    loading: false,
+    status: 'trialing',
+    planId: 'starter',
+    maxStudents: 100,
+    currentStudents: 0,
+    isExpired: false,
+  });
+
+  const supabase = useMemo(() => createClient(), []);
   const validRows = useMemo(() => rows.filter((r) => r.isValid), [rows]);
+
+  useEffect(() => {
+    if (!isOpen || !instituteId) return;
+    let active = true;
+
+    async function loadQuota() {
+      setQuotaInfo((prev) => ({ ...prev, loading: true }));
+
+      const [subRes, studRes] = await Promise.all([
+        supabase
+          .from('subscriptions')
+          .select('plan_id, status, current_period_end')
+          .eq('institute_id', instituteId)
+          .maybeSingle(),
+        supabase
+          .from('students')
+          .select('id', { count: 'exact', head: true })
+          .eq('institute_id', instituteId),
+      ]);
+
+      if (!active) return;
+
+      const sub = subRes.data || null;
+      const status = sub?.status || 'trialing';
+      const planId = sub?.plan_id || 'starter';
+      const periodEndMs = sub?.current_period_end
+        ? new Date(sub.current_period_end).getTime()
+        : null;
+      const isExpired = periodEndMs !== null && periodEndMs <= Date.now();
+
+      let maxStudents = status === 'trialing' ? 100 : 50;
+      if (status !== 'trialing') {
+        const { data: planRow } = await supabase
+          .from('plans')
+          .select('max_students')
+          .eq('id', planId)
+          .maybeSingle();
+        if (typeof planRow?.max_students === 'number') {
+          maxStudents = planRow.max_students;
+        }
+      }
+
+      if (!active) return;
+
+      setQuotaInfo({
+        loading: false,
+        status,
+        planId,
+        maxStudents,
+        currentStudents: studRes.count ?? 0,
+        isExpired,
+      });
+    }
+
+    loadQuota();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, instituteId, supabase]);
 
   const newClasses = useMemo(() => {
     if (!autoCreateClasses) return [];
-    const existing = new Set(existingClasses.map((c) => c.name?.trim().toLowerCase()).filter(Boolean));
+    const existing = new Set(
+      existingClasses.map((c) => c.name?.trim().toLowerCase()).filter(Boolean)
+    );
     const seen = new Set();
     const out = [];
     for (const r of validRows) {
@@ -174,6 +244,14 @@ export default function StudentImportModal({
     }
     return out;
   }, [validRows, existingClasses, autoCreateClasses]);
+
+  const projectedStudents = quotaInfo.currentStudents + validRows.length;
+  const hasStudentCap =
+    typeof quotaInfo.maxStudents === 'number' && quotaInfo.maxStudents >= 0;
+  const exceedsLimit = hasStudentCap && projectedStudents > quotaInfo.maxStudents;
+  const remainingSlots = hasStudentCap
+    ? Math.max(0, quotaInfo.maxStudents - quotaInfo.currentStudents)
+    : null;
 
   if (!isOpen) return null;
 
@@ -204,7 +282,7 @@ export default function StudentImportModal({
   }
 
   async function handleImport() {
-    if (!instituteId || validRows.length === 0) return;
+    if (!instituteId || validRows.length === 0 || exceedsLimit || quotaInfo.isExpired) return;
     setImporting(true);
     setError('');
 
@@ -271,6 +349,40 @@ export default function StudentImportModal({
           {error && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
               {error}
+            </div>
+          )}
+
+          {quotaInfo.isExpired && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              Your subscription period has ended. Account is read-only until renewed.
+            </div>
+          )}
+
+          {!quotaInfo.loading && validRows.length > 0 && hasStudentCap && (
+            <div
+              className={`p-3.5 rounded-2xl border text-xs ${
+                exceedsLimit
+                  ? 'bg-rose-50 border-rose-200 text-rose-800'
+                  : 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+              }`}
+            >
+              {exceedsLimit ? (
+                <div className="font-semibold">
+                  Cannot import {validRows.length} student(s): you currently have{' '}
+                  <b>{quotaInfo.currentStudents}</b> of <b>{quotaInfo.maxStudents}</b>{' '}
+                  {quotaInfo.status === 'trialing' ? 'free trial' : 'plan'} slots used (only{' '}
+                  <b>{remainingSlots}</b> slot{remainingSlots === 1 ? '' : 's'} remaining).
+                  Reduce CSV rows or upgrade your plan first.
+                </div>
+              ) : (
+                <div className="font-semibold">
+                  Ready to add <b>{validRows.length}</b> student(s) — projected total:{' '}
+                  <b>{projectedStudents}</b> / <b>{quotaInfo.maxStudents}</b>{' '}
+                  {quotaInfo.status === 'trialing' ? 'free trial' : 'plan'} student limit (
+                  {remainingSlots - validRows.length} slot
+                  {remainingSlots - validRows.length === 1 ? '' : 's'} left after import).
+                </div>
+              )}
             </div>
           )}
 
@@ -346,7 +458,13 @@ export default function StudentImportModal({
           </button>
           <button
             type="button"
-            disabled={importing || validRows.length === 0}
+            disabled={
+              importing ||
+              quotaInfo.loading ||
+              validRows.length === 0 ||
+              exceedsLimit ||
+              quotaInfo.isExpired
+            }
             onClick={handleImport}
             className="px-4 py-2 rounded-xl bg-[#004b30] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
           >

@@ -8,6 +8,7 @@ const RECEIVING_ACCOUNTS = {
     id: 'jazzcash_easypaisa',
     shortCode: 'JC',
     badgeColor: '#e11d48',
+    logo: '/images/jazzcash.png',
     name: 'JazzCash',
     title: 'AcadPK',
     numberLabel: 'JazzCash number',
@@ -18,6 +19,7 @@ const RECEIVING_ACCOUNTS = {
     id: 'jazzcash_easypaisa',
     shortCode: 'EP',
     badgeColor: '#16a34a',
+    logo: '/images/easypaisa.png',
     name: 'Easypaisa',
     title: 'AcadPK',
     numberLabel: 'Easypaisa number',
@@ -42,93 +44,99 @@ const TIERS = {
     id: 'starter',
     rank: 1,
     name: 'Starter',
-    tagline: 'For small tuition centers',
-    monthly: 499,
-    annual: 4990,
-    maxStudents: 40,
-    maxStaff: 2,
-    staffLabel: '2 staff accounts',
+    tagline: 'For small tuition centers (up to 50 students)',
+    monthly: 999,
+    annual: 9990,
+    maxStudents: 50,
+    maxStaff: 5,
+    staffLabel: '5 staff accounts',
     cardFeatures: [
-      'Up to 40 students',
-      'Attendance and fee tracking',
-      'Parent portal link',
-      'PWA, works on any phone',
+      'Up to 50 students & 5 staff accounts',
+      'Attendance, fees, vouchers & stamp included',
+      'Parent portal, WhatsApp & .vcf export',
+      'Quran & IELTS tracking included',
     ],
     included: [
-      { text: 'Up to 40 students', ok: true },
-      { text: 'Attendance and fee tracking', ok: true },
-      { text: 'Parent portal links', ok: true },
-      { text: '2 staff accounts', ok: true },
-      { text: 'Expenses & full analytics', ok: false, tier: 'Growth' },
-      { text: 'Multiple branches', ok: false, tier: 'Institute' },
-      { text: 'Priority support', ok: false, tier: 'Institute' },
+      { text: 'Up to 50 students', ok: true },
+      { text: 'Up to 5 staff accounts', ok: true },
+      { text: 'Attendance, fee vouchers & stamp branding', ok: true },
+      { text: 'Parent portal, WhatsApp & .vcf export', ok: true },
+      { text: 'Quran & IELTS tracking included', ok: true },
+      { text: '201–500 students & unlimited staff', ok: false, tier: 'Institute' },
     ],
   },
   growth: {
     id: 'growth',
     rank: 2,
     name: 'Growth',
-    tagline: 'For growing academies',
-    monthly: 799,
-    annual: 7990,
-    maxStudents: 150,
-    maxStaff: 10,
-    staffLabel: '10 staff accounts',
+    tagline: 'For growing academies (up to 200 students)',
+    monthly: 1999,
+    annual: 19990,
+    maxStudents: 200,
+    maxStaff: 20,
+    staffLabel: '20 staff accounts',
     popular: true,
     cardFeatures: [
-      'Up to 150 students',
-      'Everything in Starter',
-      'Staff accounts and expenses',
-      'Analytics and reports',
+      'Up to 200 students & 20 staff accounts',
+      'Attendance, fees, vouchers & stamp included',
+      'Parent portal, WhatsApp & .vcf export',
+      'Quran & IELTS tracking included',
     ],
     included: [
-      { text: 'Up to 150 students', ok: true },
-      { text: 'Attendance and fee tracking', ok: true },
-      { text: 'Parent portal links', ok: true },
-      { text: 'Staff accounts and expenses', ok: true },
-      { text: 'Analytics and reports', ok: true },
-      { text: 'Multiple branches', ok: false, tier: 'Institute' },
-      { text: 'Priority support', ok: false, tier: 'Institute' },
+      { text: 'Up to 200 students', ok: true },
+      { text: 'Up to 20 staff accounts', ok: true },
+      { text: 'Attendance, fee vouchers & stamp branding', ok: true },
+      { text: 'Parent portal, WhatsApp & .vcf export', ok: true },
+      { text: 'Quran & IELTS tracking included', ok: true },
+      { text: '201–500 students & unlimited staff', ok: false, tier: 'Institute' },
     ],
   },
   institute: {
     id: 'institute',
     rank: 3,
     name: 'Institute',
-    tagline: 'For large institutes',
-    monthly: 1799,
-    annual: 17990,
+    tagline: 'For larger institutes (201–500 students)',
+    monthly: 2999,
+    annual: 29990,
     maxStudents: 500,
     maxStaff: 999,
     staffLabel: 'Unlimited staff accounts',
     cardFeatures: [
-      'Up to 500 students',
-      'Everything in Growth',
-      'Multiple batches and branches',
-      'Priority support',
+      '201 – 500 students',
+      'Unlimited staff accounts',
+      'Attendance, fees, vouchers & stamp included',
+      'Parent portal, WhatsApp, .vcf & Quran/IELTS included',
     ],
     included: [
-      { text: 'Up to 500 students', ok: true },
-      { text: 'Attendance and fee tracking', ok: true },
-      { text: 'Parent portal links', ok: true },
-      { text: 'Unlimited staff accounts & expenses', ok: true },
-      { text: 'Analytics and reports', ok: true },
-      { text: 'Multiple branches', ok: true },
-      { text: 'Priority support', ok: true },
+      { text: '201 – 500 students', ok: true },
+      { text: 'Unlimited staff accounts', ok: true },
+      { text: 'Attendance, fee vouchers & stamp branding', ok: true },
+      { text: 'Parent portal, WhatsApp & .vcf export', ok: true },
+      { text: 'Quran & IELTS tracking included', ok: true },
+      { text: '500+ students handled via custom plan', ok: true },
     ],
   },
 };
 
 const COMPARE_ROWS = [
-  { label: 'Students', starter: '40', growth: '150', institute: '500' },
-  { label: 'Attendance and fees', starter: true, growth: true, institute: true },
-  { label: 'Parent portal', starter: true, growth: true, institute: true },
-  { label: 'Staff accounts', starter: '2', growth: '10', institute: 'Unlimited' },
-  { label: 'Expenses', starter: false, growth: true, institute: true },
-  { label: 'Analytics and reports', starter: 'Basic', growth: 'Full', institute: 'Full' },
-  { label: 'Multiple branches', starter: false, growth: false, institute: true },
-  { label: 'Quran / IELTS module', starter: false, growth: 'Add-on', institute: 'Included' },
-  { label: 'Support', starter: 'Email', growth: 'Email', institute: 'Priority' },
+  { label: 'Student limit', starter: '50', growth: '200', institute: '500 (500+ Custom)' },
+  { label: 'Staff accounts', starter: '5', growth: '20', institute: 'Unlimited' },
+  { label: 'Free trial', starter: '30 days (100 students)', growth: '30 days (100 students)', institute: '30 days (100 students)' },
+  { label: 'Attendance & fee vouchers', starter: true, growth: true, institute: true },
+  { label: 'Voucher stamp & branding', starter: true, growth: true, institute: true },
+  { label: 'WhatsApp follow-ups & .vcf export', starter: true, growth: true, institute: true },
+  { label: 'Parent portal & expenses', starter: true, growth: true, institute: true },
+  { label: 'Quran / IELTS module', starter: true, growth: true, institute: true },
+  { label: 'Support', starter: 'Included', growth: 'Included', institute: 'Priority' },
+];
+
+const TRIAL_INCLUDED = [
+  { text: 'Up to 100 students during trial', ok: true },
+  { text: 'Unlimited staff accounts', ok: true },
+  { text: 'Attendance, fee vouchers & stamp branding', ok: true },
+  { text: 'WhatsApp & .vcf export', ok: true },
+  { text: 'Quran & IELTS tracking included', ok: true },
+  { text: 'Paid plans required past 100 students or 30 days', ok: true },
 ];
 
 const FAQS = [
@@ -137,12 +145,12 @@ const FAQS = [
     a: 'They are credited toward the new plan, so you only pay the difference.',
   },
   {
-    q: 'Can I downgrade?',
-    a: 'Yes, if your student count fits the smaller plan. The change takes effect at your next renewal.',
+    q: 'Can I downgrade to a smaller plan?',
+    a: 'Only if your current student and staff counts fit within the target plan limits. Downgrades are blocked while you exceed a plan’s student or staff cap.',
   },
   {
-    q: 'What if my plan ends?',
-    a: 'You get a short grace period. After that the account turns read-only. Your data is never deleted.',
+    q: 'What if my 30-day trial or plan ends?',
+    a: 'When your period ends, your account enters clean read-only mode so you cannot add or edit records until renewed. Your existing data is never deleted.',
   },
 ];
 
@@ -210,6 +218,31 @@ function resolveEffectiveState(subscription) {
   return 'expired';
 }
 
+function getCapacityBlockReason(tier, studentCount, staffCount, isTrial) {
+  const reasons = [];
+  if (
+    typeof tier.maxStudents === 'number' &&
+    tier.maxStudents >= 0 &&
+    studentCount > tier.maxStudents
+  ) {
+    reasons.push(
+      `you currently have ${studentCount} students (${isTrial ? 'trial' : 'plan'} cap is ${tier.maxStudents})`
+    );
+  }
+  if (
+    typeof tier.maxStaff === 'number' &&
+    tier.maxStaff > 0 &&
+    tier.maxStaff < 999 &&
+    staffCount > tier.maxStaff
+  ) {
+    reasons.push(
+      `you currently have ${staffCount} staff members (limit is ${tier.maxStaff})`
+    );
+  }
+  if (reasons.length === 0) return '';
+  return `Cannot select ${tier.name} because ${reasons.join(' and ')}.`;
+}
+
 function CheckBadge({ ok }) {
   if (ok) {
     return (
@@ -235,7 +268,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
   const [error, setError] = useState('');
   const [toastMsg, setToastMsg] = useState('');
 
-  // Database records
   const [instituteInfo, setInstituteInfo] = useState(null);
   const [ownerName, setOwnerName] = useState('Owner');
   const [subscription, setSubscription] = useState(null);
@@ -243,32 +275,27 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
   const [staffCount, setStaffCount] = useState(0);
   const [payments, setPayments] = useState([]);
 
-  // Screen routing: 'overview' | 'plans' | 'history' | 'renew' | 'change' | 'pay' | 'submit' | 'pending'
   const [screen, setScreen] = useState('overview');
 
-  // Interactive UI controls
-  const [billingCycle, setBillingCycle] = useState('m'); // 'm' | 'y'
+  const [billingCycle, setBillingCycle] = useState('m');
   const [addonEnabled, setAddonEnabled] = useState(false);
-  const [historyFilter, setHistoryFilter] = useState('all'); // 'all' | 'verified' | 'pending'
+  const [historyFilter, setHistoryFilter] = useState('all');
 
-  // Renew state
   const [renewMonths, setRenewMonths] = useState(1);
 
-  // Plan change state
-  const [changeTargetId, setChangeTargetId] = useState('institute');
+  const [changeTargetId, setChangeTargetId] = useState('growth');
 
-  // Checkout / payment flow state
   const [payContext, setPayContext] = useState({
     planId: 'growth',
     planName: 'Growth',
     billingCycle: 'monthly',
     periodLabel: '1 month',
-    amount: 799,
+    amount: 1999,
     newEndLabel: '',
   });
   const [payMethodKey, setPayMethodKey] = useState('jazzcash');
   const [submittedMethodLabel, setSubmittedMethodLabel] = useState('JazzCash');
-  const [submittedAmount, setSubmittedAmount] = useState('799');
+  const [submittedAmount, setSubmittedAmount] = useState('1999');
   const [submittedTid, setSubmittedTid] = useState('');
   const [whatsappContact, setWhatsappContact] = useState('');
   const [screenshotName, setScreenshotName] = useState('');
@@ -278,7 +305,7 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
 
   function showToast(text) {
     setToastMsg(text);
-    setTimeout(() => setToastMsg(''), 2000);
+    setTimeout(() => setToastMsg(''), 2400);
   }
 
   function copyText(text, label = 'Copied') {
@@ -387,7 +414,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
     setStudentCount(studRes.count ?? 0);
     setPayments(payRes.data ?? []);
 
-    // Best-effort staff count if table exists
     try {
       const { count, error: staffErr } = await supabase
         .from('staff')
@@ -433,12 +459,11 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
       : subscription?.current_period_end;
   const daysLeft = getDaysRemaining(activeDeadline);
   const totalPeriodDays =
-    isTrial ? 14 : subscription?.billing_cycle === 'annual' ? 365 : 30;
+    isTrial ? 30 : subscription?.billing_cycle === 'annual' ? 365 : 30;
   const ringCircumference = 326.7;
   const ringRatio = isExpired ? 0 : Math.min(1, Math.max(0, daysLeft / totalPeriodDays));
   const ringOffset = ringCircumference * (1 - ringRatio);
 
-  // Unused-day credit calculation for mid-cycle upgrades
   const currentCyclePrice =
     subscription?.billing_cycle === 'annual'
       ? currentTier.annual
@@ -448,7 +473,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
       ? Math.round((currentCyclePrice * daysLeft) / totalPeriodDays)
       : 0;
 
-  // Renew pricing options for current tier (or Growth if on trial)
   const renewTier = isTrial ? TIERS.growth : currentTier;
   const renewOptions = useMemo(() => {
     const m1 = renewTier.monthly;
@@ -491,7 +515,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
     selectedRenewOption.months
   );
 
-  // Payment history stats
   const totalPaidPkr = useMemo(() => {
     return payments
       .filter((p) => !(p.notes && p.notes.toLowerCase().includes('awaiting')))
@@ -515,6 +538,17 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
   function handleSelectPlanCard(tierId) {
     if (!isTrial && tierId === currentTier.id) {
       openRenewScreen();
+      return;
+    }
+    const chosenTier = TIERS[tierId];
+    const blockMsg = getCapacityBlockReason(
+      chosenTier,
+      studentCount,
+      staffCount,
+      isTrial
+    );
+    if (blockMsg) {
+      showToast(blockMsg);
       return;
     }
     setChangeTargetId(tierId);
@@ -628,9 +662,9 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
       return {
         bgStyle: 'radial-gradient(circle at 90% 10%, #0a7a52 0%, transparent 45%), #004d33',
         ringStroke: '#5eeab0',
-        pillLabel: '14-Day Free Trial',
-        title: '14-Day Free Trial',
-        line: 'All features unlocked for 14 days. Choose a plan whenever you are ready.',
+        pillLabel: '30-Day Free Trial',
+        title: '30-Day Free Trial',
+        line: 'Up to 100 students & unlimited staff for 30 days. Choose a plan whenever you are ready.',
         endLabel: 'Ends on',
         ringBottom: 'days left',
         primaryBtn: 'Choose a plan',
@@ -656,20 +690,19 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
       };
     }
     if (effectiveState === 'grace') {
-      const graceDays = getDaysRemaining(subscription?.grace_ends_at);
       return {
         bgStyle: 'radial-gradient(circle at 90% 10%, #be2a4b 0%, transparent 45%), #6b1426',
         ringStroke: '#ff9db1',
-        pillLabel: 'Grace period',
+        pillLabel: 'Read-only mode',
         title: `${currentTier.name} plan`,
-        line: `Your plan has ended. You still have full access for ${graceDays} more ${graceDays === 1 ? 'day' : 'days'}.`,
+        line: 'Your plan has ended. Your account is in read-only mode until renewed.',
         endLabel: 'Ended on',
-        ringBottom: `${graceDays}d grace left`,
+        ringBottom: 'plan ended',
         primaryBtn: 'Renew now',
         banner: {
           tone: 'rose',
           bold: 'Plan ended.',
-          text: `Your account becomes read-only in ${graceDays} ${graceDays === 1 ? 'day' : 'days'}. Your data stays safe.`,
+          text: 'Your account is in read-only mode. Your existing data stays safe.',
           cta: 'Renew now',
         },
       };
@@ -679,7 +712,7 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
         bgStyle: 'radial-gradient(circle at 90% 10%, #be2a4b 0%, transparent 45%), #6b1426',
         ringStroke: '#ff9db1',
         pillLabel: isTrial ? 'Trial expired, read-only' : 'Expired, read-only',
-        title: isTrial ? '14-Day Free Trial' : `${currentTier.name} plan`,
+        title: isTrial ? '30-Day Free Trial' : `${currentTier.name} plan`,
         line: 'Your account is read-only. You can view everything but cannot add or edit records.',
         endLabel: 'Ended on',
         ringBottom: 'plan ended',
@@ -705,7 +738,7 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
     };
   })();
 
-  const displayMaxStudents = isTrial ? 500 : currentTier.maxStudents;
+  const displayMaxStudents = isTrial ? 100 : currentTier.maxStudents;
   const displayMaxStaff = isTrial ? 'Unlimited' : currentTier.maxStaff >= 999 ? 'Unlimited' : currentTier.maxStaff;
   const studentPct = Math.min(100, Math.round((studentCount / Math.max(1, displayMaxStudents)) * 100));
   const staffPct =
@@ -713,14 +746,20 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
       ? 12
       : Math.min(100, Math.round((staffCount / Math.max(1, Number(displayMaxStaff))) * 100));
 
-  // Change summary calculations
-  const targetTier = TIERS[changeTargetId] || TIERS.institute;
+  const targetTier = TIERS[changeTargetId] || TIERS.growth;
   const targetCycle = billingCycle === 'y' ? 'annual' : 'monthly';
   const targetPrice = billingCycle === 'y' ? targetTier.annual : targetTier.monthly;
-  const isUpgrade = isTrial || targetTier.rank > currentTier.rank;
+  const capacityBlockReason = getCapacityBlockReason(
+    targetTier,
+    studentCount,
+    staffCount,
+    isTrial
+  );
+  const isUpgrade =
+    !capacityBlockReason &&
+    (isTrial ? targetTier.maxStudents > 100 : targetTier.rank > currentTier.rank);
   const upgradeDueToday = Math.max(targetPrice - unusedCredit, 0);
 
-  // Underpayment / overpayment check on Confirm screen
   const enteredAmtNum = Number(submittedAmount || 0);
   const dueAmtNum = Number(payContext.amount || 0);
 
@@ -738,7 +777,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             </p>
           </div>
 
-          {/* Section Tabs */}
           <div className="flex gap-1.5 mt-5 mb-6 border-b border-[#e5e9ee]">
             <button
               type="button"
@@ -763,7 +801,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             </button>
           </div>
 
-          {/* Warning / Expired Banner */}
           {heroTheme.banner && (
             <div
               className={`flex flex-wrap items-center justify-between gap-3.5 rounded-2xl px-4 py-3.5 mb-5 border ${
@@ -785,7 +822,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             </div>
           )}
 
-          {/* Hero Card with Ring */}
           <div
             style={{ background: heroTheme.bgStyle }}
             className="rounded-[26px] p-6 sm:p-8 flex flex-wrap items-center justify-between gap-7 relative overflow-hidden text-white"
@@ -839,7 +875,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
               </div>
             </div>
 
-            {/* Days Remaining Progress Ring */}
             <div className="relative w-[180px] h-[180px] sm:w-[190px] sm:h-[190px] shrink-0 mx-auto sm:mx-0">
               <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
                 <circle
@@ -874,13 +909,11 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             </div>
           </div>
 
-          {/* 3-Column Usage / Included / Add-ons */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 mt-5">
-            {/* Usage */}
             <div className="bg-white border border-[#e5e9ee] rounded-[20px] p-6">
               <h3 className="text-lg font-extrabold">Usage</h3>
               <p className="text-[13px] text-[#64748b] mt-0.5">
-                What you are using on the {isTrial ? 'Free Trial' : `${currentTier.name} plan`}.
+                What you are using on the {isTrial ? '30-Day Free Trial (100 students)' : `${currentTier.name} plan`}.
               </p>
 
               <div className="mt-4">
@@ -914,20 +947,23 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
               </div>
 
               <p className="text-[13px] text-[#64748b] mt-5">
-                {studentPct >= 85
-                  ? 'You are close to your student limit. Consider upgrading so new admissions stay open.'
-                  : 'You have plenty of room. Upgrade only when you reach about 90% of your student limit.'}
+                {isTrial && studentCount >= 100
+                  ? 'You have reached the 100-student trial limit. Pick a paid plan to add more students.'
+                  : !isTrial && studentCount >= 500
+                    ? 'You have reached the 500-student Institute ceiling. Contact the AcadPK owner for a Custom 500+ plan.'
+                    : studentPct >= 85
+                      ? 'You are close to your student limit. Consider upgrading so new admissions stay open.'
+                      : 'You have plenty of room. Upgrade when you need a higher student cap.'}
               </p>
             </div>
 
-            {/* Included */}
             <div className="bg-white border border-[#e5e9ee] rounded-[20px] p-6">
               <h3 className="text-lg font-extrabold">What is included</h3>
               <p className="text-[13px] text-[#64748b] mt-0.5">
-                Your {isTrial ? '14-Day Free Trial' : `${currentTier.name} plan`} features.
+                Your {isTrial ? '30-Day Free Trial' : `${currentTier.name} plan`} features.
               </p>
               <ul className="grid gap-2.5 mt-4 text-sm">
-                {(isTrial ? TIERS.institute.included : currentTier.included).map((item) => (
+                {(isTrial ? TRIAL_INCLUDED : currentTier.included).map((item) => (
                   <li
                     key={item.text}
                     className={`flex items-center gap-2.5 ${
@@ -946,7 +982,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
               </ul>
             </div>
 
-            {/* Add-ons */}
             <div className="bg-white border border-[#e5e9ee] rounded-[20px] p-6">
               <h3 className="text-lg font-extrabold">Add-ons</h3>
               <p className="text-[13px] text-[#64748b] mt-0.5">
@@ -960,8 +995,8 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                     Lesson logs, progress and test scores
                   </div>
                   <div className="mt-1.5 font-extrabold text-sm">
-                    + Rs 150{' '}
-                    <span className="text-[13px] text-[#64748b] font-medium">/ month</span>
+                    Included{' '}
+                    <span className="text-[13px] text-[#00724a] font-semibold">· All plans</span>
                   </div>
                 </div>
                 <button
@@ -981,22 +1016,19 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
               </div>
 
               <p className="text-[13px] text-[#64748b] mt-3.5">
-                {addonEnabled
-                  ? 'Enabled. Rs 150/mo will be added to your next renewal payment.'
-                  : 'Not enabled. Turning it on adds it to your next payment.'}
+                All core modules—including voucher stamps, WhatsApp tools, and Quran/IELTS tracking—are available across plans at no extra charge.
               </p>
             </div>
           </div>
 
-          {/* Upgrade Nudge Card */}
           {currentTier.id !== 'institute' && (
             <div className="mt-5 bg-[#f1faf6] border border-[#cfeadd] rounded-[20px] p-6 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h3 className="text-lg font-extrabold">
-                  Growing fast? Institute handles up to 500 students.
+                  Growing fast? Institute covers 201–500 students &amp; unlimited staff.
                 </h3>
                 <p className="text-[13px] text-[#64748b] mt-0.5">
-                  Includes multiple branches and priority support. Your unused days are credited when you upgrade.
+                  Need more than 500 students? We set up a custom plan directly with you. Unused days are credited when you upgrade.
                 </p>
               </div>
               <button
@@ -1009,7 +1041,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             </div>
           )}
 
-          {/* Recent Payments Card */}
           <div className="mt-5 bg-white border border-[#e5e9ee] rounded-[20px] p-6">
             <div className="flex items-center justify-between gap-3 mb-2">
               <h3 className="text-lg font-extrabold">Recent payments</h3>
@@ -1094,7 +1125,7 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             Plans &amp; Pricing
           </h2>
           <p className="text-[#64748b] mt-1">
-            Choose the plan that fits your institute. Switch any time.
+            Plans are separated by student and staff limits. All features are included across plans; 500+ students uses a custom plan.
           </p>
 
           <div className="flex gap-1.5 mt-5 mb-6 border-b border-[#e5e9ee]">
@@ -1121,7 +1152,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             </button>
           </div>
 
-          {/* Billing Cycle Pill Switch */}
           <div className="inline-flex bg-[#eaeff2] rounded-full p-1">
             <button
               type="button"
@@ -1150,21 +1180,25 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             </button>
           </div>
 
-          {/* 3 Plan Cards */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 mt-6">
             {Object.values(TIERS).map((tier) => {
               const isCurrent = !isTrial && currentTier.id === tier.id;
               const isPop = tier.popular;
               const price = billingCycle === 'y' ? tier.annual : tier.monthly;
-              const isHigher = tier.rank > currentTier.rank;
+              const isHigher = isTrial ? tier.maxStudents > 100 : tier.rank > currentTier.rank;
+              const blockMsg = isCurrent
+                ? ''
+                : getCapacityBlockReason(tier, studentCount, staffCount, isTrial);
 
               const ctaText = isCurrent
                 ? `Renew ${tier.name}`
-                : isTrial
-                  ? `Select ${tier.name}`
-                  : isHigher
-                    ? `Upgrade to ${tier.name}`
-                    : `Downgrade to ${tier.name}`;
+                : blockMsg
+                  ? `Requires ≤ ${tier.maxStudents} students`
+                  : isTrial
+                    ? `Select ${tier.name}`
+                    : isHigher
+                      ? `Upgrade to ${tier.name}`
+                      : `Switch to ${tier.name}`;
 
               return (
                 <div
@@ -1203,13 +1237,22 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                     ))}
                   </ul>
 
+                  {blockMsg && (
+                    <div className="p-3 rounded-[12px] text-xs font-semibold bg-[#fff1f3] text-[#9f1239]">
+                      {blockMsg}
+                    </div>
+                  )}
+
                   <button
                     type="button"
+                    disabled={Boolean(blockMsg)}
                     onClick={() => handleSelectPlanCard(tier.id)}
-                    className={`mt-auto w-full py-3 px-5 rounded-[14px] font-bold text-[15px] transition-colors cursor-pointer ${
-                      isCurrent || isPop
-                        ? 'bg-[#004d33] hover:bg-[#003d29] text-white'
-                        : 'bg-white border border-[#e5e9ee] hover:bg-[#f7f9fb] text-[#0f172a]'
+                    className={`mt-auto w-full py-3 px-5 rounded-[14px] font-bold text-[15px] transition-colors ${
+                      blockMsg
+                        ? 'bg-[#f1f5f9] text-[#94a3b8] border border-[#e2e8f0] cursor-not-allowed'
+                        : isCurrent || isPop
+                          ? 'bg-[#004d33] hover:bg-[#003d29] text-white cursor-pointer'
+                          : 'bg-white border border-[#e5e9ee] hover:bg-[#f7f9fb] text-[#0f172a] cursor-pointer'
                     }`}
                   >
                     {ctaText}
@@ -1219,7 +1262,22 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             })}
           </div>
 
-          {/* Feature Comparison Matrix */}
+          <div className="mt-5 bg-[#f1faf6] border border-[#cfeadd] rounded-[20px] p-5 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-extrabold">Need more than 500 students?</h3>
+              <p className="text-[13px] text-[#64748b] mt-0.5">
+                Standard plans go up to 500 students. For 500+ students, we arrange a custom plan directly with the academy owner.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSelectPlanCard('institute')}
+              className="px-4 py-2.5 rounded-[12px] bg-white border border-[#cfeadd] hover:bg-[#e3f6ee] text-[#004d33] text-[13px] font-bold transition-colors cursor-pointer"
+            >
+              View Institute (up to 500)
+            </button>
+          </div>
+
           <div className="bg-white border border-[#e5e9ee] rounded-[20px] p-6 mt-6">
             <h3 className="text-lg font-extrabold mb-2">Compare features</h3>
             <div className="overflow-x-auto">
@@ -1270,7 +1328,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
             </div>
           </div>
 
-          {/* FAQ */}
           <div className="grid gap-3 mt-5">
             {FAQS.map((item) => (
               <div
@@ -1324,10 +1381,10 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                     Current
                   </div>
                   <h3 className="text-lg font-extrabold mt-1.5">
-                    {isTrial ? '14-Day Trial' : currentTier.name}
+                    {isTrial ? '30-Day Trial' : currentTier.name}
                   </h3>
                   <div className="text-[13px] text-[#64748b]">
-                    {isTrial ? 'Rs 0 / 14 days' : `${fmtRs(currentTier.monthly)} / month`}
+                    {isTrial ? 'Rs 0 / 30 days (up to 100 students)' : `${fmtRs(currentTier.monthly)} / month`}
                   </div>
                 </div>
                 <div className="text-[22px] text-[#64748b] text-center">&rarr;</div>
@@ -1363,24 +1420,33 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                 </div>
               </div>
 
-              <div className="flex gap-2.5 p-3.5 rounded-[14px] text-sm mt-4 bg-[#f1faf6] text-[#004d33]">
-                <span>
-                  {isUpgrade ? (
-                    <>
-                      The new plan starts <b>today</b>. Your limits increase immediately after the payment is verified.
-                    </>
-                  ) : (
-                    <>
-                      You currently have <b>{studentCount}</b> students, which fits in{' '}
-                      {targetTier.name} (limit {targetTier.maxStudents}).
-                    </>
-                  )}
-                </span>
-              </div>
+              {capacityBlockReason ? (
+                <div className="flex gap-2.5 p-3.5 rounded-[14px] text-sm mt-4 bg-[#fff1f3] text-[#9f1239]">
+                  <span>
+                    <b>{capacityBlockReason}</b> Reduce your student/staff count to fit {targetTier.name} before switching.
+                  </span>
+                </div>
+              ) : (
+                <div className="flex gap-2.5 p-3.5 rounded-[14px] text-sm mt-4 bg-[#f1faf6] text-[#004d33]">
+                  <span>
+                    {isUpgrade ? (
+                      <>
+                        The new plan starts <b>today</b>. Your limits update immediately after the payment is verified.
+                      </>
+                    ) : (
+                      <>
+                        You currently have <b>{studentCount}</b> students and <b>{staffCount}</b> staff, which fits within{' '}
+                        {targetTier.name} (up to {targetTier.maxStudents} students).
+                      </>
+                    )}
+                  </span>
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-3 mt-5">
                 <button
                   type="button"
+                  disabled={Boolean(capacityBlockReason)}
                   onClick={() =>
                     startPaymentFlow({
                       planId: targetTier.id,
@@ -1391,7 +1457,11 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                       newEndLabel: addMonthsToDate(null, billingCycle === 'y' ? 12 : 1),
                     })
                   }
-                  className="px-5 py-3 rounded-[14px] bg-[#004d33] hover:bg-[#003d29] text-white font-bold text-[15px] transition-colors cursor-pointer"
+                  className={`px-5 py-3 rounded-[14px] font-bold text-[15px] transition-colors ${
+                    capacityBlockReason
+                      ? 'bg-[#e2e8f0] text-[#94a3b8] cursor-not-allowed'
+                      : 'bg-[#004d33] hover:bg-[#003d29] text-white cursor-pointer'
+                  }`}
                 >
                   Continue to payment
                 </button>
@@ -1490,11 +1560,10 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                 })}
               </div>
 
-              {/* Add-on Switch inside Renew */}
               <div className="flex items-center justify-between gap-3.5 mt-5 p-4 border border-[#e5e9ee] rounded-2xl">
                 <div>
                   <b className="text-sm">Quran / IELTS module</b>
-                  <div className="text-[13px] text-[#64748b]">+ Rs 150 per month</div>
+                  <div className="text-[13px] text-[#64748b]">Included across all plans</div>
                 </div>
                 <button
                   type="button"
@@ -1521,7 +1590,7 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                       planName: renewTier.name,
                       cycle: selectedRenewOption.cycle,
                       periodLabel: selectedRenewOption.title,
-                      amount: renewTotal,
+                      amount: selectedRenewOption.basePrice,
                       newEndLabel: renewNewEnd,
                     })
                   }
@@ -1556,19 +1625,13 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                   <span>Period added</span>
                   <b>{selectedRenewOption.title}</b>
                 </div>
-                {addonEnabled && (
-                  <div className="flex justify-between gap-3">
-                    <span>Quran / IELTS add-on</span>
-                    <b>{fmtRs(renewAddonCost)}</b>
-                  </div>
-                )}
                 <div className="flex justify-between gap-3">
                   <span>New end date</span>
                   <b className="text-[#00724a]">{renewNewEnd}</b>
                 </div>
                 <div className="flex justify-between gap-3 border-t border-[#dfe5ea] pt-2.5 text-[15px]">
                   <span>Total</span>
-                  <b>{fmtRs(renewTotal)}</b>
+                  <b>{fmtRs(selectedRenewOption.basePrice)}</b>
                 </div>
               </div>
               <div className="flex gap-2.5 p-3.5 rounded-[14px] text-sm mt-4 bg-[#f0f9ff] text-[#0c4a6e]">
@@ -1798,7 +1861,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                 </span>
               </div>
 
-              {/* Channel Selector */}
               <div className="flex flex-wrap gap-2.5 my-5">
                 {Object.entries(RECEIVING_ACCOUNTS).map(([key, acc]) => {
                   const active = payMethodKey === key;
@@ -1816,19 +1878,26 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
                           : 'border-[#e5e9ee] bg-white'
                       }`}
                     >
-                      <span
-                        className="w-7 h-7 rounded-lg grid place-items-center text-white text-[11px] font-extrabold"
-                        style={{ backgroundColor: acc.badgeColor }}
-                      >
-                        {acc.shortCode}
-                      </span>
+                      {acc.logo ? (
+                        <img
+                          src={acc.logo}
+                          alt={acc.name}
+                          className="w-7 h-7 rounded-lg object-contain bg-white p-0.5 shrink-0"
+                        />
+                      ) : (
+                        <span
+                          className="w-7 h-7 rounded-lg grid place-items-center text-white text-[11px] font-extrabold shrink-0"
+                          style={{ backgroundColor: acc.badgeColor }}
+                        >
+                          {acc.shortCode}
+                        </span>
+                      )}
                       {acc.name}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Selected Account Key-Value Box */}
               {(() => {
                 const acc = RECEIVING_ACCOUNTS[payMethodKey];
                 return (
@@ -2230,7 +2299,6 @@ export default function PlansClient({ instituteId: propInstituteId = null }) {
         </div>
       )}
 
-      {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#0f172a] text-white px-4 py-2.5 rounded-xl font-semibold text-sm shadow-lg z-50">
           {toastMsg}

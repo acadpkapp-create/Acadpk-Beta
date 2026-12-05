@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@/lib/supabase-client';
 import { Logo } from './_components/logo';
-import { Fragment } from 'react';
 
 function useCountUp(target, durationMs = 1400) {
   const [value, setValue] = useState(0);
@@ -59,48 +58,71 @@ const FEATURES = [
 const PLANS = [
   {
     name: 'Starter',
-    price: 'PKR 499',
-    period: '/mo · PKR 4,990/yr',
-    desc: '14-day full-feature trial, then core management for small academies.',
+    price: 'PKR 999',
+    period: '/mo · PKR 9,990/yr',
+    desc: 'Includes a 30-day free trial. Full tools for small academies & home tuitions.',
     features: [
-      'Up to 40 students',
-      '2 staff accounts',
-      'Logo & tagline on vouchers (no stamp)',
-      '2 payment channels on vouchers',
-      'WhatsApp Due Follow-Up queue',
+      'Up to 50 students',
+      'Up to 5 staff accounts',
+      'All voucher tools, stamp & branding included',
+      'WhatsApp due follow-ups, announcements & .vcf',
+      'Quran & IELTS tracking included',
     ],
-    cta: 'Start 14-day trial',
+    cta: 'Start 30-day trial',
+    href: '/signup',
     popular: false,
+    isCustom: false,
   },
   {
     name: 'Growth',
-    price: 'PKR 799',
-    period: '/mo · PKR 7,990/yr',
-    desc: 'Everything a growing academy needs with full branding and exports.',
+    price: 'PKR 1,999',
+    period: '/mo · PKR 19,990/yr',
+    desc: 'Includes a 30-day free trial. Built for growing coaching centers & academies.',
     features: [
-      'Up to 150 students',
-      '5 staff accounts',
-      'Full voucher branding (logo, stamp, tagline)',
-      'All 5 payment channels & .vcf / announcements',
-      'Quran/IELTS module (+PKR 175/mo add-on)',
+      'Up to 200 students',
+      'Up to 20 staff accounts',
+      'All voucher tools, stamp & branding included',
+      'WhatsApp due follow-ups, announcements & .vcf',
+      'Quran & IELTS tracking included',
     ],
-    cta: 'Get Growth',
+    cta: 'Start 30-day trial',
+    href: '/signup',
     popular: true,
+    isCustom: false,
   },
   {
     name: 'Institute',
-    price: 'PKR 1,799',
-    period: '/mo · PKR 17,990/yr',
-    desc: 'For larger institutes needing higher capacity and specialized modules.',
+    price: 'PKR 2,999',
+    period: '/mo · PKR 29,990/yr',
+    desc: 'Includes a 30-day free trial. High student capacity with unlimited staff.',
     features: [
-      'Up to 500 students',
+      '201 – 500 students',
       'Unlimited staff accounts',
-      'Full voucher branding & all 5 payment channels',
-      'Quran/IELTS module included',
-      'Priority WhatsApp support',
+      'All voucher tools, stamp & branding included',
+      'WhatsApp due follow-ups, announcements & .vcf',
+      'Quran & IELTS tracking included',
     ],
-    cta: 'Talk to us',
+    cta: 'Start 30-day trial',
+    href: '/signup',
     popular: false,
+    isCustom: false,
+  },
+  {
+    name: 'Custom',
+    price: '500+',
+    period: ' students · Tailored pricing',
+    desc: 'For larger campuses or multi-batch institutes above 500 students.',
+    features: [
+      'More than 500 students',
+      'Custom staff & workflow setup',
+      'All core AcadPK features included',
+      'Direct arrangement with AcadPK owner',
+      'Tailored onboarding & support',
+    ],
+    cta: 'Contact for custom plan',
+    href: null,
+    popular: false,
+    isCustom: true,
   },
 ];
 
@@ -108,27 +130,20 @@ const COMPARISON_FEATURES = [
   {
     category: 'Capacity & Team',
     items: [
-      { name: 'Student Capacity', starter: 'Up to 40', growth: 'Up to 150', institute: 'Up to 500' },
-      { name: 'Staff Accounts', starter: '2', growth: '5', institute: 'Unlimited' },
-      { name: 'Annual Billing (Pay 10, Get 12)', starter: 'PKR 4,990/yr', growth: 'PKR 7,990/yr', institute: 'PKR 17,990/yr' },
-      { name: 'Student/Staff Records, Classes & Attendance', starter: true, growth: true, institute: true },
+      { name: 'Student Capacity', starter: 'Up to 50', growth: 'Up to 200', institute: '201 – 500', custom: '500+' },
+      { name: 'Staff Accounts', starter: 'Up to 5', growth: 'Up to 20', institute: 'Unlimited', custom: 'Custom' },
+      { name: 'Free Trial', starter: '30 days', growth: '30 days', institute: '30 days', custom: 'Custom' },
+      { name: 'Annual Billing (12 mos for 10)', starter: 'PKR 9,990/yr', growth: 'PKR 19,990/yr', institute: 'PKR 29,990/yr', custom: 'Custom quote' },
     ],
   },
   {
-    category: 'Billing & WhatsApp',
+    category: 'Core Features (Included on All Plans)',
     items: [
-      { name: 'Batch Fee Billing & Paid/Due Tracking', starter: true, growth: true, institute: true },
-      { name: 'Voucher Branding', starter: 'Logo & tagline (no stamp)', growth: 'Logo, stamp & tagline', institute: 'Full branding' },
-      { name: 'Payment Channels on Vouchers', starter: '2 channels', growth: 'All 5 channels', institute: 'All 5 channels' },
-      { name: 'WhatsApp Due Follow-Up Queue', starter: true, growth: true, institute: true },
-      { name: 'Class Announcements & .vcf Export', starter: false, growth: true, institute: true },
-    ],
-  },
-  {
-    category: 'Specialized Modules & Support',
-    items: [
-      { name: 'Quran / IELTS Module', starter: false, growth: '+PKR 175/mo add-on', institute: 'Included' },
-      { name: 'Support Channel', starter: 'Email', growth: 'WhatsApp', institute: 'Priority WhatsApp' },
+      { name: 'Students, Staff, Batches & Attendance', starter: true, growth: true, institute: true, custom: true },
+      { name: 'Fee Vouchers, Stamp & Branding', starter: true, growth: true, institute: true, custom: true },
+      { name: 'WhatsApp Due Follow-Up Queue', starter: true, growth: true, institute: true, custom: true },
+      { name: 'Class Announcements & .vcf Export', starter: true, growth: true, institute: true, custom: true },
+      { name: 'Quran & IELTS Tracking', starter: true, growth: true, institute: true, custom: true },
     ],
   },
 ];
@@ -142,12 +157,12 @@ export default function Home() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Modal State: 'privacy' | 'terms' | 'contact' | null
+  // Modal State: 'privacy' | 'terms' | 'refund' | 'contact' | null
   const [activeModal, setActiveModal] = useState(null);
 
   // Animated Stat Counters
-  const countAcademies = useCountUp(500);
-  const countStudents = useCountUp(50);
+  const countAcademies = useCountUp(50);
+  const countStudents = useCountUp(5);
   const countFees = useCountUp(1);
 
   // Flawless Smooth Scroll Handler
@@ -183,7 +198,7 @@ export default function Home() {
       <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-200/80 transition-all">
         <div className="flex items-center justify-between px-6 md:px-12 py-4 max-w-7xl mx-auto">
           <Logo size={26} textClassName="text-lg font-bold text-slate-900" />
-          
+
           <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
             <a
               href="#features"
@@ -221,7 +236,7 @@ export default function Home() {
               href="/signup"
               className="bg-[#004d3d] hover:bg-[#00382c] active:scale-[0.97] text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2.5 rounded-full transition-all shadow-sm hover:shadow"
             >
-              Get Started
+              Start 30-Day Trial
             </a>
           </div>
         </div>
@@ -234,18 +249,18 @@ export default function Home() {
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
             <span className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[0.08em] uppercase text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-3.5 py-1.5 rounded-full mb-6">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Now piloting across Pakistan
+              30-day free trial · Built for Pakistan
             </span>
 
             <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.12] mb-6">
-              Empowering Pakistan&rsquo;s academies,
+              Empowering Pakistan&rsquo;s institutes,
               <br />
               <span className="text-[#004d3d]">one classroom at a time.</span>
             </h1>
 
             <p className="text-slate-600 text-base md:text-lg max-w-2xl mx-auto mb-9 leading-relaxed">
               Attendance, fees, and parent updates &mdash; handled quietly, in one
-              place. Built for tuition centers, Quran academies, and IELTS
+              place. Built for Schools, tuition centers, Quran academies, and IELTS
               coaches who&rsquo;d rather teach than do paperwork.
             </p>
 
@@ -254,7 +269,7 @@ export default function Home() {
                 href="/signup"
                 className="w-full sm:w-auto bg-[#004d3d] hover:bg-[#00382c] active:scale-[0.97] text-white text-sm font-semibold px-7 py-3.5 rounded-full transition-all shadow-md hover:shadow-lg text-center"
               >
-                Get Started Now
+                Start Free 30-Day Trial
               </a>
               <a
                 href="#pricing"
@@ -287,7 +302,6 @@ export default function Home() {
 
       {/* Trusted By Badges & 3 Metric Cards Section */}
       <section className="px-6 md:px-12 max-w-6xl mx-auto mb-28">
-        {/* Trusted By Badges */}
         <div className="text-center mb-10">
           <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-slate-400 mb-6">
             TRUSTED BY LEADING INSTITUTIONS ACROSS PAKISTAN
@@ -320,7 +334,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* 3 Metric Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <motion.div
             whileHover={{ y: -6, transition: { duration: 0.2 } }}
@@ -337,7 +350,7 @@ export default function Home() {
               </svg>
             </div>
             <p className="font-display text-4xl font-extrabold text-slate-900 mb-1">{countAcademies}+</p>
-            <p className="text-xs font-semibold text-slate-500 tracking-wide">Active Academies</p>
+            <p className="text-xs font-semibold text-slate-500 tracking-wide">Active Institutes</p>
           </motion.div>
 
           <motion.div
@@ -388,7 +401,7 @@ export default function Home() {
             Designed for real classroom workflows
           </h2>
           <p className="text-slate-500 text-sm sm:text-base max-w-lg mx-auto">
-            Everything you need without the bloated complexity of legacy school software.
+            Every plan includes the full feature set—plans only scale by student and staff capacity.
           </p>
         </div>
 
@@ -414,22 +427,24 @@ export default function Home() {
       </section>
 
       {/* Pricing Section */}
-      <section id="pricing" className="px-6 md:px-12 max-w-6xl mx-auto mb-28 scroll-mt-24">
+      <section id="pricing" className="px-6 md:px-12 max-w-7xl mx-auto mb-28 scroll-mt-24">
         <div className="text-center mb-12">
           <h2 className="font-display text-3xl sm:text-4xl font-bold text-slate-900 mb-2">
-            Transparent pricing for every stage
+            Simple plans based on students &amp; staff
           </h2>
-          <p className="text-slate-500 text-sm sm:text-base">No hidden fees. Cheaper than anything else out there.</p>
+          <p className="text-slate-500 text-sm sm:text-base">
+            Start with a 30-day free trial. Every plan unlocks all features—above 500 students, we set up a custom plan together.
+          </p>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-6 items-stretch mb-16">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch mb-16">
           {PLANS.map((plan) => (
             <motion.div
               key={plan.name}
               whileHover={{ y: -6, transition: { duration: 0.2 } }}
-              className={`relative rounded-3xl p-8 bg-white border flex flex-col justify-between transition-all duration-300 ${
+              className={`relative rounded-3xl p-7 bg-white border flex flex-col justify-between transition-all duration-300 ${
                 plan.popular
-                  ? 'border-[#004d3d] shadow-lg ring-1 ring-[#004d3d]/20 md:-translate-y-2'
+                  ? 'border-[#004d3d] shadow-lg ring-1 ring-[#004d3d]/20 lg:-translate-y-2'
                   : 'border-slate-200/90 shadow-xs hover:shadow-xl'
               }`}
             >
@@ -439,14 +454,16 @@ export default function Home() {
                     Most Popular
                   </span>
                 )}
-                
+
                 <p className="font-display font-bold text-slate-900 text-xl">{plan.name}</p>
-                <p className="text-xs text-slate-500 mt-1 mb-6 min-h-[32px]">{plan.desc}</p>
-                
-                <p className="font-display text-4xl font-extrabold text-slate-900 mb-6">
-                  {plan.price}
-                  <span className="text-xs font-normal text-slate-500">{plan.period}</span>
-                </p>
+                <p className="text-xs text-slate-500 mt-1 mb-5 min-h-[36px]">{plan.desc}</p>
+
+                <div className="mb-6">
+                  <p className="font-display text-3xl sm:text-4xl font-extrabold text-slate-900">
+                    {plan.price}
+                  </p>
+                  <p className="text-xs font-normal text-slate-500 mt-1">{plan.period}</p>
+                </div>
 
                 <ul className="space-y-3 mb-8">
                   {plan.features.map((f) => (
@@ -460,16 +477,26 @@ export default function Home() {
                 </ul>
               </div>
 
-              <a
-                href="/signup"
-                className={`block text-center text-sm font-semibold py-3 rounded-full transition-all duration-200 active:scale-[0.97] ${
-                  plan.popular
-                    ? 'bg-[#004d3d] hover:bg-[#00382c] text-white shadow-sm hover:shadow'
-                    : 'border border-slate-200 hover:bg-slate-50 text-slate-800'
-                }`}
-              >
-                {plan.cta}
-              </a>
+              {plan.isCustom ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('contact')}
+                  className="block w-full text-center text-sm font-semibold py-3 rounded-full transition-all duration-200 active:scale-[0.97] border border-emerald-700/30 bg-emerald-50/60 hover:bg-emerald-100/80 text-[#004d3d] cursor-pointer"
+                >
+                  {plan.cta}
+                </button>
+              ) : (
+                <a
+                  href={plan.href}
+                  className={`block text-center text-sm font-semibold py-3 rounded-full transition-all duration-200 active:scale-[0.97] ${
+                    plan.popular
+                      ? 'bg-[#004d3d] hover:bg-[#00382c] text-white shadow-sm hover:shadow'
+                      : 'border border-slate-200 hover:bg-slate-50 text-slate-800'
+                  }`}
+                >
+                  {plan.cta}
+                </a>
+              )}
             </motion.div>
           ))}
         </div>
@@ -478,81 +505,93 @@ export default function Home() {
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden p-6 md:p-8">
           <div className="text-center md:text-left mb-8">
             <h3 className="font-display text-xl sm:text-2xl font-bold text-slate-900 mb-1">
-              Compare Plan Features
+              Compare Plan Limits &amp; Access
             </h3>
             <p className="text-slate-500 text-xs sm:text-sm">
-              Detailed breakdown of features included across each plan tier.
+              All core tools are unlocked on every tier; choose your plan by student count, staff limit, or 500+ custom needs.
             </p>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[600px]">
+            <table className="w-full text-left border-collapse min-w-[720px]">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-900 text-xs sm:text-sm font-bold">
-                  <th className="py-4 px-4 w-2/5">Features</th>
-                  <th className="py-4 px-4 text-center w-1/5">Starter</th>
-                  <th className="py-4 px-4 text-center w-1/5 text-[#004d3d]">Growth</th>
-                  <th className="py-4 px-4 text-center w-1/5">Institute</th>
+                  <th className="py-4 px-4 w-2/6">Features &amp; Limits</th>
+                  <th className="py-4 px-4 text-center w-1/6">Starter</th>
+                  <th className="py-4 px-4 text-center w-1/6 text-[#004d3d]">Growth</th>
+                  <th className="py-4 px-4 text-center w-1/6">Institute</th>
+                  <th className="py-4 px-4 text-center w-1/6">Custom (500+)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
-  {COMPARISON_FEATURES.map((cat) => (
-    <Fragment key={cat.category}>
-      {/* Category Header Row */}
-      <tr>
-        <td colSpan={4} className="bg-slate-50/80 font-bold text-slate-900 py-3 px-4 text-xs tracking-wider uppercase">
-          {cat.category}
-        </td>
-      </tr>
+                {COMPARISON_FEATURES.map((cat) => (
+                  <Fragment key={cat.category}>
+                    <tr>
+                      <td colSpan={5} className="bg-slate-50/80 font-bold text-slate-900 py-3 px-4 text-xs tracking-wider uppercase">
+                        {cat.category}
+                      </td>
+                    </tr>
 
-      {/* Category Items Rows */}
-      {cat.items.map((item) => (
-        <tr key={item.name} className="hover:bg-slate-50/50 transition-colors">
-          <td className="py-3.5 px-4 font-medium text-slate-800">{item.name}</td>
-          <td className="py-3.5 px-4 text-center">
-            {typeof item.starter === 'boolean' ? (
-              item.starter ? (
-                <svg className="w-5 h-5 text-emerald-600 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : (
-                <span className="text-slate-300">&mdash;</span>
-              )
-            ) : (
-              <span className="text-slate-600 font-medium">{item.starter}</span>
-            )}
-          </td>
-          <td className="py-3.5 px-4 text-center bg-emerald-50/30 font-medium">
-            {typeof item.growth === 'boolean' ? (
-              item.growth ? (
-                <svg className="w-5 h-5 text-emerald-600 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : (
-                <span className="text-slate-300">&mdash;</span>
-              )
-            ) : (
-              <span className="text-[#004d3d] font-semibold">{item.growth}</span>
-            )}
-          </td>
-          <td className="py-3.5 px-4 text-center">
-            {typeof item.institute === 'boolean' ? (
-              item.institute ? (
-                <svg className="w-5 h-5 text-emerald-600 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              ) : (
-                <span className="text-slate-300">&mdash;</span>
-              )
-            ) : (
-              <span className="text-slate-900 font-semibold">{item.institute}</span>
-            )}
-          </td>
-        </tr>
-      ))}
-    </Fragment>
-  ))}
-</tbody>
+                    {cat.items.map((item) => (
+                      <tr key={item.name} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-3.5 px-4 font-medium text-slate-800">{item.name}</td>
+                        <td className="py-3.5 px-4 text-center">
+                          {typeof item.starter === 'boolean' ? (
+                            item.starter ? (
+                              <svg className="w-5 h-5 text-emerald-600 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            ) : (
+                              <span className="text-slate-300">&mdash;</span>
+                            )
+                          ) : (
+                            <span className="text-slate-600 font-medium">{item.starter}</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-center bg-emerald-50/30 font-medium">
+                          {typeof item.growth === 'boolean' ? (
+                            item.growth ? (
+                              <svg className="w-5 h-5 text-emerald-600 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            ) : (
+                              <span className="text-slate-300">&mdash;</span>
+                            )
+                          ) : (
+                            <span className="text-[#004d3d] font-semibold">{item.growth}</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          {typeof item.institute === 'boolean' ? (
+                            item.institute ? (
+                              <svg className="w-5 h-5 text-emerald-600 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            ) : (
+                              <span className="text-slate-300">&mdash;</span>
+                            )
+                          ) : (
+                            <span className="text-slate-900 font-semibold">{item.institute}</span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-center">
+                          {typeof item.custom === 'boolean' ? (
+                            item.custom ? (
+                              <svg className="w-5 h-5 text-emerald-600 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            ) : (
+                              <span className="text-slate-300">&mdash;</span>
+                            )
+                          ) : (
+                            <span className="text-slate-700 font-semibold">{item.custom}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </Fragment>
+                ))}
+              </tbody>
             </table>
           </div>
         </div>
@@ -577,7 +616,7 @@ export default function Home() {
             ) : (
               <motion.form key="form" onSubmit={handleSubmit}>
                 <p className="font-display font-bold text-slate-900 text-xl mb-1">Join the pilot waitlist</p>
-                <p className="text-xs sm:text-sm text-slate-500 mb-6">Free during the pilot period. No credit card required.</p>
+                <p className="text-xs sm:text-sm text-slate-500 mb-6">Includes a 30-day free trial. No credit card required.</p>
 
                 <div className="flex flex-col sm:flex-row gap-2.5">
                   <input
@@ -702,6 +741,12 @@ export default function Home() {
               >
                 Terms of Service
               </button>
+              <button
+                onClick={() => setActiveModal('refund')}
+                className="hover:text-white transition-colors cursor-pointer"
+              >
+                Refund Policy
+              </button>
             </div>
           </div>
         </div>
@@ -784,12 +829,52 @@ export default function Home() {
                       <p>Academy managers are responsible for maintaining secure credentials and ensuring authorized access for their teaching staff.</p>
                     </div>
                     <div>
-                      <h4 className="font-semibold text-slate-900 mb-1">2. Service Uptime</h4>
-                      <p>AcadPK aims for 99.9% uptime during operational hours. Periodic updates are conducted with zero disruption to daily attendance logging.</p>
+                      <h4 className="font-semibold text-slate-900 mb-1">2. Trials &amp; Expiration</h4>
+                      <p>New academies start with a 30-day free trial. When a trial or paid subscription period ends, existing records remain intact while new entries or edits pause until renewed.</p>
                     </div>
                     <div>
                       <h4 className="font-semibold text-slate-900 mb-1">3. Acceptable Use</h4>
                       <p>The platform must be used solely for legitimate educational management. Misuse or attempted system tampering results in immediate suspension.</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeModal === 'refund' && (
+                <div>
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M3 10h14a4 4 0 0 1 0 8h-3" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M7 6L3 10l4 4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </div>
+                    <h3 className="text-xl font-bold font-display text-slate-900">Refund &amp; Cancellation Policy</h3>
+                  </div>
+                  <div className="space-y-4 text-xs sm:text-sm leading-relaxed text-slate-600">
+                    <div>
+                      <h4 className="font-semibold text-slate-900 mb-1">1. Free Trial Before Payment</h4>
+                      <p>All new academies receive a 30-day free trial upon registration to thoroughly test all platform features, workflows, and limits before purchasing a subscription. Because full access is provided upfront at no cost, customers are expected to evaluate suitability during the trial period prior to making any payment.</p>
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-slate-900 mb-1">2. No Refunds on Activated Subscriptions</h4>
+                      <p>All subscription payments (monthly or annual) are strictly final and non-refundable once verified and activated on your account. Partial refunds, prorated credits for unused days, or refunds due to lack of usage, change of mind, or failure to cancel before a renewal date will not be issued.</p>
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-slate-900 mb-1">3. Manual Payment Verification &amp; Fraudulent Receipts</h4>
+                      <p>Payments made via JazzCash, Easypaisa, or bank transfer are activated only after the submitted Transaction ID (TID) and amount are verified against our receiving account. Submitting fake, edited, reused, or reversed transaction receipts will result in immediate account suspension without refund or prior notice.</p>
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-slate-900 mb-1">4. Duplicate Payments &amp; Overpayments</h4>
+                      <p>If you accidentally transfer the subscription amount twice or send an amount higher than your selected plan price, the excess verified amount will not be refunded in cash; instead, it will be automatically credited toward your next billing cycle or added as additional subscription days on your account.</p>
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-slate-900 mb-1">5. Cancellations &amp; Account Expiry</h4>
+                      <p>You may choose to stop renewing your subscription at any time with no cancellation penalties. Upon expiration of your active billing period, your account will automatically transition to read-only mode—your existing institute records remain safely stored, and full write access resumes as soon as a valid renewal payment is verified.</p>
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-slate-900 mb-1">6. Billing Disputes &amp; Support</h4>
+                      <p>If you believe a verified payment was not credited properly due to a technical error on our end, you must contact us at <strong>support@acadpk.com</strong> within 7 days of the transaction along with your institute name and official payment proof so we can investigate and resolve the billing discrepancy.</p>
                     </div>
                   </div>
                 </div>
@@ -806,12 +891,12 @@ export default function Home() {
                     <h3 className="text-xl font-bold font-display text-slate-900">Contact Support</h3>
                   </div>
                   <p className="text-xs sm:text-sm text-slate-500 mb-6">
-                    Need help setting up your academy or have questions about custom plans? Our team at <strong>Codice Solutions</strong> is ready to assist you.
+                    Need help setting up your academy, renewing a subscription, or arranging a 500+ student custom plan? Reach out to <strong>Codice Solutions</strong>.
                   </p>
 
                   <div className="space-y-3 mb-6">
                     <a
-                      href="https://wa.me/923000000000?text=Hi%20AcadPK,%20I%20would%20like%20to%20know%20more%20about%20your%20services."
+                      href="https://wa.me/923000000000?text=Hi%20AcadPK,%20I%20would%20like%20to%20know%20more%20about%20AcadPK%20plans%20or%20a%20custom%20plan."
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 hover:border-emerald-500 transition-colors text-slate-900 font-semibold text-xs sm:text-sm"

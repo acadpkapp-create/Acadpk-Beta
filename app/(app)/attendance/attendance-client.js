@@ -172,6 +172,15 @@ export default function AttendanceClient({ instituteId, instituteName }) {
     setViewMode('marking');
   }
 
+  function handleMarkAllPresent() {
+    if (!activeClass?.students?.length) return;
+    const allPresentMap = {};
+    activeClass.students.forEach((s) => {
+      allPresentMap[s.id] = 'Present';
+    });
+    setDailyStatuses(allPresentMap);
+  }
+
   function startViewing(group) {
     setActiveClass(group);
     setViewDate(new Date().toISOString().slice(0, 10));
@@ -591,14 +600,26 @@ export default function AttendanceClient({ instituteId, instituteName }) {
               <p className="text-sm text-slate-500 mt-0.5">Select status for each enrolled student</p>
             </div>
 
-            <div className="flex items-center gap-3">
-              <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Date:</label>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold outline-none focus:border-[#006c4d] bg-white shadow-2xs"
-              />
+            <div className="flex flex-wrap items-center gap-3">
+              {activeClass.students.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllPresent}
+                  className="px-4 py-2.5 rounded-xl border border-emerald-300 text-[#006c4d] bg-emerald-50 hover:bg-emerald-100 font-bold text-xs transition-all cursor-pointer whitespace-nowrap"
+                >
+                  Mark All Present ✓
+                </button>
+              )}
+
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">Date:</label>
+                <input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold outline-none focus:border-[#006c4d] bg-white shadow-2xs"
+                />
+              </div>
             </div>
           </div>
 

@@ -167,6 +167,11 @@ function monthStart() {
   return new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
 }
 
+function formatPkr(amount) {
+  const num = Number(amount || 0);
+  return `Rs. ${num.toLocaleString('en-PK')}`;
+}
+
 /* ---------------- Main Component ---------------- */
 
 export default function StudentsClient({ instituteId, instituteName }) {
@@ -737,14 +742,44 @@ export default function StudentsClient({ instituteId, instituteName }) {
     return groups;
   }, [classes, students]);
 
+  const activeClassGroup = useMemo(
+    () => (selectedClass ? classGroups.find((g) => g.key === selectedClass) || null : null),
+    [classGroups, selectedClass]
+  );
+
+  const classFeeSummary = useMemo(() => {
+    const list = activeClassGroup?.students || [];
+    let paidAmount = 0;
+    let unpaidAmount = 0;
+    let paidStudentsCount = 0;
+    let unpaidStudentsCount = 0;
+
+    list.forEach((s) => {
+      const amount = Number(s.fee_amount || 0);
+      if (s.fee_status === 'Paid') {
+        paidStudentsCount += 1;
+        paidAmount += amount;
+      } else {
+        unpaidStudentsCount += 1;
+        unpaidAmount += amount;
+      }
+    });
+
+    return {
+      paidAmount,
+      unpaidAmount,
+      paidStudentsCount,
+      unpaidStudentsCount,
+    };
+  }, [activeClassGroup]);
+
   const isSearching = search.trim().length > 0;
   const mode = isSearching ? 'search' : statusFilter ? 'status' : selectedClass ? 'class' : 'grid';
 
   const currentList = useMemo(() => {
     let list = students;
     if (mode === 'class') {
-      const group = classGroups.find((g) => g.key === selectedClass);
-      list = group ? group.students : list;
+      list = activeClassGroup ? activeClassGroup.students : list;
     }
     if (mode === 'status') {
       list = list.filter((s) => (statusFilter === 'Paid' ? s.fee_status === 'Paid' : s.fee_status !== 'Paid'));
@@ -764,7 +799,7 @@ export default function StudentsClient({ instituteId, instituteName }) {
     return [...list].sort((a, b) =>
       sortDir === 'asc' ? a.full_name.localeCompare(b.full_name) : b.full_name.localeCompare(a.full_name)
     );
-  }, [students, mode, selectedClass, statusFilter, search, sortDir, classGroups]);
+  }, [students, mode, activeClassGroup, statusFilter, search, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(currentList.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -774,353 +809,147 @@ export default function StudentsClient({ instituteId, instituteName }) {
     setPage(1);
   }, [search, selectedClass, statusFilter, sortDir]);
 
+  function exitFullScreenClass() {
+    setSelectedClass(null);
+    setStatusFilter(null);
+    setSearch('');
+  }
+
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-container-max mx-auto w-full space-y-6 bg-background min-h-screen text-on-surface">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Students</h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Manage enrollments, statuses, and profiles &middot; <span className="text-[#006c4d] font-semibold">{institute.name}</span>
-          </p>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => setImportModalOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-200 hover:border-[#006c4d] text-slate-700 hover:text-[#006c4d] font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-2xs"
-          >
-            Import CSV
-          </button>
-          <button
-            onClick={() => setExportModalOpen(true)}
-            className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-200 hover:border-[#006c4d] text-slate-700 hover:text-[#006c4d] font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-2xs"
-          >
-            Export
-          </button>
-          <button
-            onClick={openAddClassModal}
-            className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-200 hover:border-[#006c4d] text-slate-700 hover:text-[#006c4d] font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-2xs"
-          >
-            <IconPlus width={16} height={16} />
-            Add Class
-          </button>
-          <button
-            onClick={() => openAdd()}
-            className="inline-flex items-center justify-center gap-1.5 bg-[#004b30] hover:bg-[#003823] active:scale-95 text-white font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-sm"
-          >
-            <IconPlus width={16} height={16} />
-            Add Student
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-          {error}
-        </div>
-      )}
-
-      {/* Bento Stat Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <button
-          onClick={() => {
-            setStatusFilter(null);
-            setSelectedClass(null);
-            setSearch('');
-          }}
-          className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-xs transition-all hover:shadow-md cursor-pointer ${
-            mode === 'grid' ? 'border-[#006c4d] ring-2 ring-[#006c4d]/20' : 'border-slate-200/80'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2 sm:mb-3">
-            <p className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Students</p>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 text-[#006c4d] flex items-center justify-center">
-              <IconUsersStat width={18} height={18} />
-            </div>
-          </div>
-          <p className="text-xl sm:text-3xl font-bold text-slate-900">{totalStudents}</p>
-          <p className="text-[10px] sm:text-xs mt-1.5 text-emerald-600 font-medium">
-            {newThisMonth > 0 ? `+${newThisMonth} new this month` : 'All loaded'}
-          </p>
-        </button>
-
-        <button
-          onClick={() => {
-            setSelectedClass(null);
-            setSearch('');
-            setStatusFilter((f) => (f === 'Paid' ? null : 'Paid'));
-          }}
-          className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-xs transition-all hover:shadow-md cursor-pointer ${
-            statusFilter === 'Paid' ? 'border-[#006c4d] ring-2 ring-[#006c4d]/20' : 'border-slate-200/80'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2 sm:mb-3">
-            <p className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">Fees Paid</p>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 text-[#006c4d] flex items-center justify-center">
-              <IconCheckCircle width={18} height={18} />
-            </div>
-          </div>
-          <p className="text-xl sm:text-3xl font-bold text-slate-900">{paidCount}</p>
-          <p className="text-[10px] sm:text-xs mt-1.5 text-slate-400">Clear accounts</p>
-        </button>
-
-        <button
-          onClick={() => {
-            setSelectedClass(null);
-            setSearch('');
-            setStatusFilter((f) => (f === 'Pending' ? null : 'Pending'));
-          }}
-          className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-xs transition-all hover:shadow-md cursor-pointer ${
-            statusFilter === 'Pending' ? 'border-rose-400 ring-2 ring-rose-200' : 'border-slate-200/80'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2 sm:mb-3">
-            <p className="text-[10px] sm:text-xs font-semibold text-rose-500 uppercase tracking-wider">Unpaid</p>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
-              <IconCalendarFlag width={18} height={18} />
-            </div>
-          </div>
-          <p className="text-xl sm:text-3xl font-bold text-rose-600">{unpaidCount}</p>
-          <p className="text-[10px] sm:text-xs mt-1.5 text-rose-500 font-medium">Follow-up needed</p>
-        </button>
-
-        <button
-          onClick={() => {
-            setStatusFilter(null);
-            setSelectedClass(null);
-            setSearch('');
-          }}
-          className="text-left bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs transition-all hover:shadow-md cursor-pointer"
-        >
-          <div className="flex items-center justify-between mb-2 sm:mb-3">
-            <p className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Classes</p>
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-              <IconBook width={18} height={18} />
-            </div>
-          </div>
-          <p className="text-xl sm:text-3xl font-bold text-slate-900">{totalClasses}</p>
-          <p className="text-[10px] sm:text-xs mt-1.5 text-slate-400">Active batches</p>
-        </button>
-      </div>
-
-      {/* Global Search Bar */}
-      <div className="relative max-w-md">
-        <IconSearch width={16} height={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search students by name, guardian, roll #, phone, or class..."
-          className="w-full border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-sm bg-white outline-none focus:border-[#006c4d] focus:ring-2 focus:ring-[#006c4d]/20 transition-all"
-        />
-      </div>
-
-      {/* Grid View: Classes Overview */}
-      {mode === 'grid' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
-          {classGroups.map((g) => {
-            const c = g.classRow;
-            const isFull = c?.capacity && g.students.length >= c.capacity;
-            const pendingCount = g.students.filter((s) => s.fee_status !== 'Paid').length;
-            const allPaid = g.students.length > 0 && pendingCount === 0;
-
-            return (
-              <div
-                key={g.key}
-                className="bg-white border border-slate-200/80 rounded-3xl p-4 sm:p-6 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between relative overflow-hidden"
-              >
-                <div>
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="text-base sm:text-xl font-bold text-slate-900 tracking-tight">{g.label}</h3>
-                      <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">
-                        {g.section ? `Section ${g.section}` : ''}
-                        {g.section && g.shift ? ' • ' : ''}
-                        {g.shift || ''}
-                        {!g.section && !g.shift ? 'General Batch' : ''}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1 sm:gap-2">
-                      {allPaid ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-semibold bg-emerald-50 text-[#006c4d] border border-emerald-200/80">
-                          Paid ✓
-                        </span>
-                      ) : pendingCount > 0 ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200/80">
-                          {pendingCount} Pending
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-semibold bg-slate-50 text-slate-600 border border-slate-200">
-                          Empty
-                        </span>
-                      )}
-
-                      {c && (
-                        <div className="relative">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenClassMenuId(openClassMenuId === c.id ? null : c.id);
-                            }}
-                            className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer"
-                          >
-                            <IconMoreVertical width={14} height={14} />
-                          </button>
-
-                          {openClassMenuId === c.id && (
-                            <div
-                              onClick={(e) => e.stopPropagation()}
-                              className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-lg z-20 py-1"
-                            >
-                              <button
-                                onClick={() => openEditClassModal(c)}
-                                className="w-full text-left px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                              >
-                                Edit Class
-                              </button>
-                              <button
-                                onClick={() => openTransferModal(c.name)}
-                                className="w-full text-left px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
-                              >
-                                Transfer / Promote Students
-                              </button>
-                              <button
-                                onClick={() => handleDeleteClass(c)}
-                                className="w-full text-left px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                              >
-                                Delete Class
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2.5 sm:space-y-3.5 my-3 sm:my-4 pt-2 border-t border-slate-100 text-[11px] sm:text-xs">
-                    <div className="flex items-center gap-2.5 sm:gap-3">
-                      <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                        <IconUserGroup width={14} height={14} />
-                      </div>
-                      <div>
-                        <p className="text-slate-400 text-[9px] sm:text-[10px] uppercase font-semibold">Students</p>
-                        <p className="font-semibold text-slate-800">
-                          {g.students.length} Enrolled{' '}
-                          {isFull && <span className="text-rose-500 font-normal hidden sm:inline">(Capacity Reached)</span>}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2.5 sm:gap-3">
-                      <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                        <IconInstructor width={14} height={14} />
-                      </div>
-                      <div>
-                        <p className="text-slate-400 text-[9px] sm:text-[10px] uppercase font-semibold">Teacher</p>
-                        <p className="font-semibold text-slate-800 truncate max-w-[180px] sm:max-w-none">{g.teacher || 'Not Assigned'}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2.5 sm:gap-3">
-                      <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                        <IconClock width={14} height={14} />
-                      </div>
-                      <div>
-                        <p className="text-slate-400 text-[9px] sm:text-[10px] uppercase font-semibold">Schedule</p>
-                        <p className="font-semibold text-slate-800 truncate max-w-[180px] sm:max-w-none">{g.schedule || 'Flexible'}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 sm:gap-3 pt-2">
-                  {c ? (
-                    <button
-                      onClick={() => openEditClassModal(c)}
-                      className="w-full py-2 sm:py-2.5 bg-[#004b30] hover:bg-[#003823] active:scale-[0.98] text-white rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer shadow-2xs text-center truncate px-1"
-                    >
-                      Edit
-                    </button>
-                  ) : (
-                    <div />
-                  )}
-
-                  <button
-                    onClick={() => setSelectedClass(g.key)}
-                    className={`w-full py-2 sm:py-2.5 border border-slate-200 hover:border-[#006c4d] rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-bold text-slate-700 hover:text-[#006c4d] hover:bg-emerald-50/20 transition-all cursor-pointer shadow-2xs text-center ${!c ? 'col-span-2' : ''}`}
-                  >
-                    View
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-
-          <button
-            onClick={openAddClassModal}
-            className="flex flex-col items-center justify-center gap-2.5 sm:gap-3 border-2 border-dashed border-slate-200 rounded-3xl p-4 sm:p-6 text-slate-400 hover:border-[#006c4d] hover:text-[#006c4d] hover:bg-emerald-50/10 transition-all cursor-pointer min-h-[180px] sm:min-h-[220px] group"
-          >
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-dashed border-current flex items-center justify-center group-hover:scale-110 transition-transform">
-              <IconPlus width={18} height={18} />
-            </div>
-            <span className="text-xs sm:text-sm font-bold">Add New Class</span>
-          </button>
-        </div>
-      )}
-
-      {/* List View / Class Roll */}
-      {mode !== 'grid' && (
-        <div className="fixed inset-0 sm:inset-auto sm:relative z-30 bg-background sm:bg-white sm:border sm:border-slate-200/80 sm:rounded-2xl sm:shadow-xs overflow-y-auto sm:overflow-hidden p-4 sm:p-0 min-h-screen sm:min-h-0">
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between sticky top-0 bg-white z-10">
-            <div className="flex items-center gap-3">
+    <div
+      className={
+        mode === 'class'
+          ? 'w-full min-h-[calc(100vh-76px)] md:min-h-[calc(100vh-76px-4rem)] lg:min-h-[calc(100vh-76px)] bg-[#f7f9fb] text-slate-900 flex flex-col'
+          : 'p-4 sm:p-6 lg:p-8 max-w-container-max mx-auto w-full space-y-6 bg-background min-h-screen text-on-surface'
+      }
+    >
+      {/* Full-Screen Class View (inside AppShell content area) */}
+      {mode === 'class' ? (
+        <div className="flex-1 flex flex-col w-full bg-white">
+          <div className="p-4 sm:px-8 sm:py-5 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 sticky top-0 bg-white z-10">
+            <div className="flex items-center gap-3 min-w-0">
               <button
-                onClick={() => {
-                  setSelectedClass(null);
-                  setStatusFilter(null);
-                  setSearch('');
-                }}
-                className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                type="button"
+                onClick={exitFullScreenClass}
+                className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
+                title="Back to Classes"
               >
                 <IconArrowLeft width={18} height={18} />
               </button>
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                  {mode === 'search' ? 'Search Results' : statusFilter ? `${statusFilter} Students` : 'Class Directory'}
-                </h2>
-                {!loading && (
-                  <p className="text-xs text-slate-400">
-                    {currentList.length} {currentList.length === 1 ? 'student' : 'students'}
-                  </p>
-                )}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
+                    {activeClassGroup?.label || 'Class Directory'}
+                  </h1>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-[#006c4d] border border-emerald-200">
+                    {currentList.length} {currentList.length === 1 ? 'Student' : 'Students'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {[
+                    activeClassGroup?.section ? `Section ${activeClassGroup.section}` : null,
+                    activeClassGroup?.shift || null,
+                    activeClassGroup?.teacher ? `Teacher: ${activeClassGroup.teacher}` : null,
+                    activeClassGroup?.schedule || null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || institute.name}
+                </p>
               </div>
             </div>
-            <button
-              onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
-              className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
-            >
-              Sort: {sortDir === 'asc' ? 'A–Z' : 'Z–A'}
-            </button>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                Sort: {sortDir === 'asc' ? 'A–Z' : 'Z–A'}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openAdd(
+                    activeClassGroup?.classRow?.name ||
+                      (activeClassGroup?.key === '__unassigned__' ? 'General' : '')
+                  )
+                }
+                className="inline-flex items-center gap-1.5 bg-[#004b30] hover:bg-[#003823] text-white font-semibold px-3.5 sm:px-4 py-2 rounded-xl text-xs transition-colors cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+              >
+                <IconPlus width={15} height={15} />
+                Add Student
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="mx-4 sm:mx-8 mt-4 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {error}
+            </div>
+          )}
+
+          {/* Class Paid & Unpaid Summary Cards */}
+          <div className="px-4 sm:px-8 pt-4 pb-3 bg-[#f7f9fb] border-b border-slate-200/70">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              <div className="bg-white border border-emerald-200/80 rounded-2xl p-3.5 sm:p-5 shadow-2xs">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <p className="text-[10px] sm:text-xs font-semibold text-[#006c4d] uppercase tracking-wider">
+                    Paid in Class
+                  </p>
+                  <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 text-[#006c4d] flex items-center justify-center shrink-0">
+                    <IconCheckCircle width={16} height={16} />
+                  </div>
+                </div>
+                <p className="text-base sm:text-2xl font-bold text-slate-900 truncate">
+                  {formatPkr(classFeeSummary.paidAmount)}
+                </p>
+                <p className="text-[11px] sm:text-xs text-slate-500 mt-1">
+                  {classFeeSummary.paidStudentsCount}{' '}
+                  {classFeeSummary.paidStudentsCount === 1 ? 'student' : 'students'} paid
+                </p>
+              </div>
+
+              <div className="bg-white border border-rose-200/80 rounded-2xl p-3.5 sm:p-5 shadow-2xs">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <p className="text-[10px] sm:text-xs font-semibold text-rose-600 uppercase tracking-wider">
+                    Unpaid in Class
+                  </p>
+                  <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <IconCalendarFlag width={16} height={16} />
+                  </div>
+                </div>
+                <p className="text-base sm:text-2xl font-bold text-rose-600 truncate">
+                  {formatPkr(classFeeSummary.unpaidAmount)}
+                </p>
+                <p className="text-[11px] sm:text-xs text-rose-500 font-medium mt-1">
+                  {classFeeSummary.unpaidStudentsCount}{' '}
+                  {classFeeSummary.unpaidStudentsCount === 1 ? 'student' : 'students'} pending
+                </p>
+              </div>
+            </div>
           </div>
 
           {loading ? (
-            <p className="text-xs text-slate-400 p-8 text-center">Loading students...</p>
+            <p className="text-xs text-slate-400 p-10 text-center flex-1">Loading students...</p>
           ) : currentList.length === 0 ? (
-            <p className="text-xs text-slate-400 p-8 text-center">No students found.</p>
+            <div className="flex-1 flex flex-col items-center justify-center p-10 text-center">
+              <p className="text-sm font-semibold text-slate-600">No students in this class yet.</p>
+              <p className="text-xs text-slate-400 mt-1">Click &ldquo;Add Student&rdquo; above to enroll a student here.</p>
+            </div>
           ) : (
-            <>
+            <div className="flex-1 flex flex-col justify-between">
               <div className="divide-y divide-slate-100">
                 {paginated.map((s) => (
                   <div
                     key={s.id}
                     onClick={() => openView(s)}
-                    className="flex items-center justify-between p-4 hover:bg-slate-50/80 transition-colors cursor-pointer"
+                    className="flex items-center justify-between gap-3 px-4 sm:px-8 py-3.5 sm:py-4 hover:bg-slate-50/80 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-full bg-emerald-100 text-[#006c4d] flex items-center justify-center font-bold text-xs shrink-0">
                         {initials(s.full_name)}
                       </div>
-                      <div className="truncate">
+                      <div className="min-w-0">
                         <p className="text-sm font-semibold text-slate-800 truncate">{s.full_name}</p>
                         <p className="text-xs text-slate-400 truncate">
                           {s.roll_number ? `${s.roll_number} · ` : ''}Class: {s.class_name || 'General'}
@@ -1128,21 +957,20 @@ export default function StudentsClient({ instituteId, instituteName }) {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-4">
-                      <span className="text-xs text-slate-500 font-medium hidden sm:block">
-                        Rs. {s.fee_amount ?? 0}
+                    <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
+                      <span className="text-xs text-slate-600 font-semibold">
+                        {formatPkr(s.fee_amount)}
                       </span>
                       <span className={`px-2.5 py-1 rounded-full text-[10px] font-semibold ${STATUS_STYLES[s.fee_status || 'Paid']}`}>
                         {s.fee_status || 'Paid'}
                       </span>
-                      <IconChevronRight width={16} height={16} className="text-slate-300" />
+                      <IconChevronRight width={16} height={16} className="text-slate-300 hidden sm:block" />
                     </div>
                   </div>
                 ))}
               </div>
 
-              {/* Pagination Controls */}
-              <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50 pb-20 sm:pb-4">
+              <div className="p-4 sm:px-8 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50">
                 <p className="text-xs text-slate-500">
                   Showing{' '}
                   <span className="font-semibold text-slate-800">
@@ -1175,9 +1003,414 @@ export default function StudentsClient({ instituteId, instituteName }) {
                   </button>
                 </div>
               </div>
-            </>
+            </div>
           )}
         </div>
+      ) : (
+        <>
+          {/* Page Header */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Students</h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                Manage enrollments, statuses, and profiles &middot; <span className="text-[#006c4d] font-semibold">{institute.name}</span>
+              </p>
+            </div>
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-2.5 shrink-0">
+              <button
+                onClick={() => setImportModalOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-200 hover:border-[#006c4d] text-slate-700 hover:text-[#006c4d] font-semibold px-3.5 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+              >
+                Import CSV
+              </button>
+              <button
+                onClick={() => setExportModalOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-200 hover:border-[#006c4d] text-slate-700 hover:text-[#006c4d] font-semibold px-3.5 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+              >
+                Export
+              </button>
+              <button
+                onClick={openAddClassModal}
+                className="inline-flex items-center justify-center gap-1.5 bg-white border border-slate-200 hover:border-[#006c4d] text-slate-700 hover:text-[#006c4d] font-semibold px-3.5 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-2xs shrink-0 whitespace-nowrap"
+              >
+                <IconPlus width={16} height={16} />
+                Add Class
+              </button>
+              <button
+                onClick={() => openAdd()}
+                className="inline-flex items-center justify-center gap-1.5 bg-[#004b30] hover:bg-[#003823] active:scale-95 text-white font-semibold px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm transition-all cursor-pointer shadow-sm shrink-0 whitespace-nowrap"
+              >
+                <IconPlus width={16} height={16} />
+                Add Student
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {error}
+            </div>
+          )}
+
+          {/* Bento Stat Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <button
+              onClick={() => {
+                setStatusFilter(null);
+                setSelectedClass(null);
+                setSearch('');
+              }}
+              className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-xs transition-all hover:shadow-md cursor-pointer ${
+                mode === 'grid' ? 'border-[#006c4d] ring-2 ring-[#006c4d]/20' : 'border-slate-200/80'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2 sm:mb-3">
+                <p className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Students</p>
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 text-[#006c4d] flex items-center justify-center">
+                  <IconUsersStat width={18} height={18} />
+                </div>
+              </div>
+              <p className="text-xl sm:text-3xl font-bold text-slate-900">{totalStudents}</p>
+              <p className="text-[10px] sm:text-xs mt-1.5 text-emerald-600 font-medium">
+                {newThisMonth > 0 ? `+${newThisMonth} new this month` : 'All loaded'}
+              </p>
+            </button>
+
+            <button
+              onClick={() => {
+                setSelectedClass(null);
+                setSearch('');
+                setStatusFilter((f) => (f === 'Paid' ? null : 'Paid'));
+              }}
+              className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-xs transition-all hover:shadow-md cursor-pointer ${
+                statusFilter === 'Paid' ? 'border-[#006c4d] ring-2 ring-[#006c4d]/20' : 'border-slate-200/80'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2 sm:mb-3">
+                <p className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">Fees Paid</p>
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-50 text-[#006c4d] flex items-center justify-center">
+                  <IconCheckCircle width={18} height={18} />
+                </div>
+              </div>
+              <p className="text-xl sm:text-3xl font-bold text-slate-900">{paidCount}</p>
+              <p className="text-[10px] sm:text-xs mt-1.5 text-slate-400">Clear accounts</p>
+            </button>
+
+            <button
+              onClick={() => {
+                setSelectedClass(null);
+                setSearch('');
+                setStatusFilter((f) => (f === 'Pending' ? null : 'Pending'));
+              }}
+              className={`text-left bg-white border rounded-2xl p-4 sm:p-5 shadow-xs transition-all hover:shadow-md cursor-pointer ${
+                statusFilter === 'Pending' ? 'border-rose-400 ring-2 ring-rose-200' : 'border-slate-200/80'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2 sm:mb-3">
+                <p className="text-[10px] sm:text-xs font-semibold text-rose-500 uppercase tracking-wider">Unpaid</p>
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                  <IconCalendarFlag width={18} height={18} />
+                </div>
+              </div>
+              <p className="text-xl sm:text-3xl font-bold text-rose-600">{unpaidCount}</p>
+              <p className="text-[10px] sm:text-xs mt-1.5 text-rose-500 font-medium">Follow-up needed</p>
+            </button>
+
+            <button
+              onClick={() => {
+                setStatusFilter(null);
+                setSelectedClass(null);
+                setSearch('');
+              }}
+              className="text-left bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs transition-all hover:shadow-md cursor-pointer"
+            >
+              <div className="flex items-center justify-between mb-2 sm:mb-3">
+                <p className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Classes</p>
+                <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                  <IconBook width={18} height={18} />
+                </div>
+              </div>
+              <p className="text-xl sm:text-3xl font-bold text-slate-900">{totalClasses}</p>
+              <p className="text-[10px] sm:text-xs mt-1.5 text-slate-400">Active batches</p>
+            </button>
+          </div>
+
+          {/* Global Search Bar */}
+          <div className="relative max-w-md">
+            <IconSearch width={16} height={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search students by name, guardian, roll #, phone, or class..."
+              className="w-full border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-sm bg-white outline-none focus:border-[#006c4d] focus:ring-2 focus:ring-[#006c4d]/20 transition-all"
+            />
+          </div>
+
+          {/* Grid View: Classes Overview */}
+          {mode === 'grid' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
+              {classGroups.map((g) => {
+                const c = g.classRow;
+                const isFull = c?.capacity && g.students.length >= c.capacity;
+                const pendingCount = g.students.filter((s) => s.fee_status !== 'Paid').length;
+                const allPaid = g.students.length > 0 && pendingCount === 0;
+
+                return (
+                  <div
+                    key={g.key}
+                    className="bg-white border border-slate-200/80 rounded-3xl p-4 sm:p-6 shadow-sm hover:shadow-md transition-all duration-300 flex flex-col justify-between relative overflow-hidden"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between mb-3">
+                        <div>
+                          <h3 className="text-base sm:text-xl font-bold text-slate-900 tracking-tight">{g.label}</h3>
+                          <p className="text-[10px] sm:text-xs text-slate-500 mt-0.5">
+                            {g.section ? `Section ${g.section}` : ''}
+                            {g.section && g.shift ? ' • ' : ''}
+                            {g.shift || ''}
+                            {!g.section && !g.shift ? 'General Batch' : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1 sm:gap-2">
+                          {allPaid ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-semibold bg-emerald-50 text-[#006c4d] border border-emerald-200/80">
+                              Paid ✓
+                            </span>
+                          ) : pendingCount > 0 ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200/80">
+                              {pendingCount} Pending
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full text-[9px] sm:text-[11px] font-semibold bg-slate-50 text-slate-600 border border-slate-200">
+                              Empty
+                            </span>
+                          )}
+
+                          {c && (
+                            <div className="relative">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenClassMenuId(openClassMenuId === c.id ? null : c.id);
+                                }}
+                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer"
+                              >
+                                <IconMoreVertical width={14} height={14} />
+                              </button>
+
+                              {openClassMenuId === c.id && (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-lg z-20 py-1"
+                                >
+                                  <button
+                                    onClick={() => openEditClassModal(c)}
+                                    className="w-full text-left px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                  >
+                                    Edit Class
+                                  </button>
+                                  <button
+                                    onClick={() => openTransferModal(c.name)}
+                                    className="w-full text-left px-4 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                                  >
+                                    Transfer / Promote Students
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteClass(c)}
+                                    className="w-full text-left px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                                  >
+                                    Delete Class
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2.5 sm:space-y-3.5 my-3 sm:my-4 pt-2 border-t border-slate-100 text-[11px] sm:text-xs">
+                        <div className="flex items-center gap-2.5 sm:gap-3">
+                          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                            <IconUserGroup width={14} height={14} />
+                          </div>
+                          <div>
+                            <p className="text-slate-400 text-[9px] sm:text-[10px] uppercase font-semibold">Students</p>
+                            <p className="font-semibold text-slate-800">
+                              {g.students.length} Enrolled{' '}
+                              {isFull && <span className="text-rose-500 font-normal hidden sm:inline">(Capacity Reached)</span>}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 sm:gap-3">
+                          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                            <IconInstructor width={14} height={14} />
+                          </div>
+                          <div>
+                            <p className="text-slate-400 text-[9px] sm:text-[10px] uppercase font-semibold">Teacher</p>
+                            <p className="font-semibold text-slate-800 truncate max-w-[180px] sm:max-w-none">{g.teacher || 'Not Assigned'}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 sm:gap-3">
+                          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                            <IconClock width={14} height={14} />
+                          </div>
+                          <div>
+                            <p className="text-slate-400 text-[9px] sm:text-[10px] uppercase font-semibold">Schedule</p>
+                            <p className="font-semibold text-slate-800 truncate max-w-[180px] sm:max-w-none">{g.schedule || 'Flexible'}</p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 sm:gap-3 pt-2">
+                      {c ? (
+                        <button
+                          onClick={() => openEditClassModal(c)}
+                          className="w-full py-2 sm:py-2.5 bg-[#004b30] hover:bg-[#003823] active:scale-[0.98] text-white rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer shadow-2xs text-center truncate px-1"
+                        >
+                          Edit
+                        </button>
+                      ) : (
+                        <div />
+                      )}
+
+                      <button
+                        onClick={() => setSelectedClass(g.key)}
+                        className={`w-full py-2 sm:py-2.5 border border-slate-200 hover:border-[#006c4d] rounded-xl sm:rounded-2xl text-[11px] sm:text-xs font-bold text-slate-700 hover:text-[#006c4d] hover:bg-emerald-50/20 transition-all cursor-pointer shadow-2xs text-center ${!c ? 'col-span-2' : ''}`}
+                      >
+                        View
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              <button
+                onClick={openAddClassModal}
+                className="flex flex-col items-center justify-center gap-2.5 sm:gap-3 border-2 border-dashed border-slate-200 rounded-3xl p-4 sm:p-6 text-slate-400 hover:border-[#006c4d] hover:text-[#006c4d] hover:bg-emerald-50/10 transition-all cursor-pointer min-h-[180px] sm:min-h-[220px] group"
+              >
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-dashed border-current flex items-center justify-center group-hover:scale-110 transition-transform">
+                  <IconPlus width={18} height={18} />
+                </div>
+                <span className="text-xs sm:text-sm font-bold">Add New Class</span>
+              </button>
+            </div>
+          )}
+
+          {/* List View for Search & Status Filters */}
+          {mode !== 'grid' && (
+            <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-white">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => {
+                      setSelectedClass(null);
+                      setStatusFilter(null);
+                      setSearch('');
+                    }}
+                    className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    <IconArrowLeft width={18} height={18} />
+                  </button>
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                      {mode === 'search' ? 'Search Results' : `${statusFilter} Students`}
+                    </h2>
+                    {!loading && (
+                      <p className="text-xs text-slate-400">
+                        {currentList.length} {currentList.length === 1 ? 'student' : 'students'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                  className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Sort: {sortDir === 'asc' ? 'A–Z' : 'Z–A'}
+                </button>
+              </div>
+
+              {loading ? (
+                <p className="text-xs text-slate-400 p-8 text-center">Loading students...</p>
+              ) : currentList.length === 0 ? (
+                <p className="text-xs text-slate-400 p-8 text-center">No students found.</p>
+              ) : (
+                <>
+                  <div className="divide-y divide-slate-100">
+                    {paginated.map((s) => (
+                      <div
+                        key={s.id}
+                        onClick={() => openView(s)}
+                        className="flex items-center justify-between p-4 hover:bg-slate-50/80 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-full bg-emerald-100 text-[#006c4d] flex items-center justify-center font-bold text-xs shrink-0">
+                            {initials(s.full_name)}
+                          </div>
+                          <div className="truncate">
+                            <p className="text-sm font-semibold text-slate-800 truncate">{s.full_name}</p>
+                            <p className="text-xs text-slate-400 truncate">
+                              {s.roll_number ? `${s.roll_number} · ` : ''}Class: {s.class_name || 'General'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-4">
+                          <span className="text-xs text-slate-500 font-medium hidden sm:block">
+                            {formatPkr(s.fee_amount)}
+                          </span>
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-semibold ${STATUS_STYLES[s.fee_status || 'Paid']}`}>
+                            {s.fee_status || 'Paid'}
+                          </span>
+                          <IconChevronRight width={16} height={16} className="text-slate-300" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50/50">
+                    <p className="text-xs text-slate-500">
+                      Showing{' '}
+                      <span className="font-semibold text-slate-800">
+                        {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, currentList.length)}
+                      </span>{' '}
+                      of <span className="font-semibold text-slate-800">{currentList.length}</span> students
+                    </p>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={currentPage <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        Previous
+                      </button>
+
+                      <span className="text-xs font-semibold text-slate-600 px-2">
+                        Page {currentPage} of {totalPages}
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={currentPage >= totalPages}
+                        onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </>
       )}
 
       {/* CSV Import Modal */}
@@ -1412,7 +1645,7 @@ export default function StudentsClient({ instituteId, instituteName }) {
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-slate-500 font-medium">Monthly Fee:</span>
-                      <span className="font-bold text-[#006c4d] text-base">Rs. {drawerStudent.fee_amount ?? 0}</span>
+                      <span className="font-bold text-[#006c4d] text-base">{formatPkr(drawerStudent.fee_amount)}</span>
                     </div>
 
                     <div className="flex justify-between items-center pt-2.5 border-t border-slate-200/60">

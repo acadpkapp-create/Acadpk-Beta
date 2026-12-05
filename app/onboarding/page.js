@@ -203,7 +203,7 @@ export default function OnboardingPage() {
             This name will appear on fee receipts, student ID cards, and official reports.
           </p>
 
-          {/* One-Time 14-Day Free Trial Declaration */}
+          {/* One-Time 30-Day Free Trial Declaration */}
           <div className="mb-6 p-3.5 sm:p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/90 text-slate-800">
             <div className="flex items-start gap-2.5">
               <span className="mt-0.5 w-5 h-5 rounded-full bg-[#005c45] text-white text-xs font-bold flex items-center justify-center shrink-0">
@@ -211,10 +211,10 @@ export default function OnboardingPage() {
               </span>
               <div className="space-y-1">
                 <p className="text-xs sm:text-sm font-semibold text-[#062017]">
-                  14-Day Free Trial Included (Avail Only Once)
+                  30-Day Free Trial Included (Avail Only Once)
                 </p>
                 <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
-                  Your institute starts with a one-time 14-day trial. You can view your plan, remaining days, and pricing options anytime inside the dashboard.
+                  Your institute starts with a one-time 30-day trial. You can view your plan, remaining days, and pricing options anytime inside the dashboard.
                 </p>
               </div>
             </div>
