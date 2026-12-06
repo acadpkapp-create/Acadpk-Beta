@@ -197,9 +197,9 @@ export default function Home() {
       {/* Navigation Header */}
       <header className="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-200/80 transition-all">
         <div className="flex items-center justify-between px-6 md:px-12 py-4 max-w-7xl mx-auto">
-          <Logo size={26} textClassName="text-lg font-bold text-slate-900" />
+          <Logo size={26} alt="AcadPK Logo" textClassName="text-lg font-bold text-slate-900" />
 
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
+          <nav aria-label="Primary Navigation" className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
             <a
               href="#features"
               onClick={(e) => scrollToSection(e, 'features')}
@@ -215,6 +215,7 @@ export default function Home() {
               Pricing
             </a>
             <button
+              type="button"
               onClick={() => setActiveModal('contact')}
               className="hover:text-emerald-700 transition-colors cursor-pointer"
             >
@@ -243,7 +244,7 @@ export default function Home() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden pt-12 pb-14">
+      <section aria-labelledby="hero-heading" className="relative overflow-hidden pt-12 pb-14">
         <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[900px] h-[500px] -z-10 bg-emerald-100/40 rounded-full blur-[130px]" />
         <div className="px-6 md:px-12 max-w-5xl mx-auto text-center pt-8 pb-10">
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
@@ -252,7 +253,7 @@ export default function Home() {
               30-day free trial · Built for Pakistan
             </span>
 
-            <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.12] mb-6">
+            <h1 id="hero-heading" className="font-display text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.12] mb-6">
               Empowering Pakistan&rsquo;s institutes,
               <br />
               <span className="text-[#004d3d]">one classroom at a time.</span>
@@ -284,7 +285,7 @@ export default function Home() {
       </section>
 
       {/* Classroom Hero Image */}
-      <section className="px-6 md:px-12 max-w-5xl mx-auto mb-16">
+      <section aria-label="Academy Classroom Overview" className="px-6 md:px-12 max-w-5xl mx-auto mb-16">
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -294,14 +295,14 @@ export default function Home() {
         >
           <img
             src="/images/academy-life.jpg"
-            alt="A modern Pakistani classroom"
+            alt="Students and educators in an academy classroom in Pakistan using AcadPK"
             className="w-full h-full object-cover"
           />
         </motion.div>
       </section>
 
       {/* Trusted By Badges & 3 Metric Cards Section */}
-      <section className="px-6 md:px-12 max-w-6xl mx-auto mb-28">
+      <section aria-label="Institutes and Platform Metrics" className="px-6 md:px-12 max-w-6xl mx-auto mb-28">
         <div className="text-center mb-10">
           <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-slate-400 mb-6">
             TRUSTED BY LEADING INSTITUTIONS ACROSS PAKISTAN
@@ -395,9 +396,9 @@ export default function Home() {
       </section>
 
       {/* Features Section */}
-      <section id="features" className="px-6 md:px-12 max-w-6xl mx-auto mb-28 scroll-mt-24">
+      <section id="features" aria-labelledby="features-heading" className="px-6 md:px-12 max-w-6xl mx-auto mb-28 scroll-mt-24">
         <div className="text-center mb-12">
-          <h2 className="font-display text-3xl sm:text-4xl font-bold text-slate-900 mb-3">
+          <h2 id="features-heading" className="font-display text-3xl sm:text-4xl font-bold text-slate-900 mb-3">
             Designed for real classroom workflows
           </h2>
           <p className="text-slate-500 text-sm sm:text-base max-w-lg mx-auto">
@@ -407,7 +408,7 @@ export default function Home() {
 
         <div className="grid sm:grid-cols-3 gap-6">
           {FEATURES.map((f, i) => (
-            <motion.div
+            <motion.article
               key={f.title}
               whileHover={{ y: -5, transition: { duration: 0.2 } }}
               initial={{ opacity: 0, y: 16 }}
@@ -419,17 +420,17 @@ export default function Home() {
               <div className="w-10 h-10 mb-4 bg-emerald-50 rounded-xl flex items-center justify-center">
                 {f.icon}
               </div>
-              <p className="font-display font-bold text-slate-900 text-lg mb-2">{f.title}</p>
+              <h3 className="font-display font-bold text-slate-900 text-lg mb-2">{f.title}</h3>
               <p className="text-sm text-slate-500 leading-relaxed">{f.desc}</p>
-            </motion.div>
+            </motion.article>
           ))}
         </div>
       </section>
 
       {/* Pricing Section */}
-      <section id="pricing" className="px-6 md:px-12 max-w-7xl mx-auto mb-28 scroll-mt-24">
+      <section id="pricing" aria-labelledby="pricing-heading" className="px-6 md:px-12 max-w-7xl mx-auto mb-28 scroll-mt-24">
         <div className="text-center mb-12">
-          <h2 className="font-display text-3xl sm:text-4xl font-bold text-slate-900 mb-2">
+          <h2 id="pricing-heading" className="font-display text-3xl sm:text-4xl font-bold text-slate-900 mb-2">
             Simple plans based on students &amp; staff
           </h2>
           <p className="text-slate-500 text-sm sm:text-base">
@@ -455,7 +456,7 @@ export default function Home() {
                   </span>
                 )}
 
-                <p className="font-display font-bold text-slate-900 text-xl">{plan.name}</p>
+                <h3 className="font-display font-bold text-slate-900 text-xl">{plan.name}</h3>
                 <p className="text-xs text-slate-500 mt-1 mb-5 min-h-[36px]">{plan.desc}</p>
 
                 <div className="mb-6">
@@ -598,7 +599,7 @@ export default function Home() {
       </section>
 
       {/* Waitlist Section */}
-      <section id="waitlist" className="px-6 md:px-12 max-w-xl mx-auto mb-28 scroll-mt-24">
+      <section id="waitlist" aria-labelledby="waitlist-heading" className="px-6 md:px-12 max-w-xl mx-auto mb-28 scroll-mt-24">
         <div className="rounded-3xl border border-slate-200/90 bg-white shadow-md hover:shadow-xl transition-all duration-300 p-8">
           <AnimatePresence mode="wait">
             {submitted ? (
@@ -615,7 +616,7 @@ export default function Home() {
               </motion.div>
             ) : (
               <motion.form key="form" onSubmit={handleSubmit}>
-                <p className="font-display font-bold text-slate-900 text-xl mb-1">Join the pilot waitlist</p>
+                <h2 id="waitlist-heading" className="font-display font-bold text-slate-900 text-xl mb-1">Join the pilot waitlist</h2>
                 <p className="text-xs sm:text-sm text-slate-500 mb-6">Includes a 30-day free trial. No credit card required.</p>
 
                 <div className="flex flex-col sm:flex-row gap-2.5">
@@ -680,10 +681,10 @@ export default function Home() {
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8 pb-10 border-b border-[#34383c]">
             <div>
               <div className="flex items-center gap-2 mb-2">
-                <Logo size={24} textClassName="text-white font-bold text-xl" />
+                <Logo size={24} alt="AcadPK" textClassName="text-white font-bold text-xl" />
               </div>
               <p className="text-xs text-[#9ea4a8]">
-                Modernizing educational management across Pakistan.
+                Modernizing educational management across Pakistan. A product by Codice Solutions.
               </p>
             </div>
 
@@ -703,6 +704,7 @@ export default function Home() {
                 Pricing
               </a>
               <button
+                type="button"
                 onClick={() => setActiveModal('contact')}
                 className="hover:text-white transition-colors cursor-pointer"
               >
@@ -730,18 +732,21 @@ export default function Home() {
 
             <div className="flex items-center gap-6">
               <button
+                type="button"
                 onClick={() => setActiveModal('privacy')}
                 className="hover:text-white transition-colors cursor-pointer"
               >
                 Privacy Policy
               </button>
               <button
+                type="button"
                 onClick={() => setActiveModal('terms')}
                 className="hover:text-white transition-colors cursor-pointer"
               >
                 Terms of Service
               </button>
               <button
+                type="button"
                 onClick={() => setActiveModal('refund')}
                 className="hover:text-white transition-colors cursor-pointer"
               >
@@ -770,6 +775,7 @@ export default function Home() {
               onClick={(e) => e.stopPropagation()}
             >
               <button
+                type="button"
                 onClick={() => setActiveModal(null)}
                 className="absolute top-5 right-5 text-slate-400 hover:text-slate-800 p-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
                 aria-label="Close modal"
@@ -895,17 +901,7 @@ export default function Home() {
                   </p>
 
                   <div className="space-y-3 mb-6">
-                    <a
-                      href="https://wa.me/923000000000?text=Hi%20AcadPK,%20I%20would%20like%20to%20know%20more%20about%20AcadPK%20plans%20or%20a%20custom%20plan."
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 hover:border-emerald-500 transition-colors text-slate-900 font-semibold text-xs sm:text-sm"
-                    >
-                      <svg className="w-5 h-5 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-                      </svg>
-                      <span>Chat on WhatsApp (+92 300 0000000)</span>
-                    </a>
+            
 
                     <a
                       href="mailto:support@acadpk.com"
@@ -927,6 +923,7 @@ export default function Home() {
 
               <div className="mt-6 pt-4 border-t border-slate-200 flex justify-end">
                 <button
+                  type="button"
                   onClick={() => setActiveModal(null)}
                   className="px-5 py-2.5 bg-[#004d3d] hover:bg-[#00382c] text-white rounded-full text-xs font-semibold transition-colors shadow-xs cursor-pointer"
                 >
